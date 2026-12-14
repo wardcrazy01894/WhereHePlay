@@ -209,6 +209,8 @@ describe('splits (who the questions were)', () => {
         players: 3,
         points: 225,
         named: 3,
+        // Photo only, his name, his conference: 0 + 1 + 2 hints.
+        hints: 3,
         average: 75,
       },
       {
@@ -217,6 +219,8 @@ describe('splits (who the questions were)', () => {
         players: 2,
         points: 25,
         named: 1,
+        // Multiple choice is the third hint; a miss counts no hints.
+        hints: 3,
         average: 13,
       },
     ])

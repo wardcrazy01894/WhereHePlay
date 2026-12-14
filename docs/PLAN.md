@@ -106,8 +106,10 @@ day whose `owner` is another account is left out. It shows, scores first
 - a card per game: days played, average, best, streak, best streak, how the
   questions were answered (the five squares), the last 30 days as bars, and
   its Sicko Mode / beginner daily as rows that open the same charts;
-- **who you know** — the average points a player was worth (out of 100), how
-  many there were and the share named at all, split by
+- **who you know** — the average points a player was worth (out of 100),
+  the average hints it took to name the ones named (0 on the photo alone …
+  3 at multiple choice — how quickly, not just whether), the share named at
+  all and how many there were, split by
   **power conferences vs everyone else**, NFL vs NBA, era of the final
   college season, and every conference seen. "Power" is `isPower`: the
   Power 4 (SEC, Big Ten, Big 12, ACC) plus the Pac-12/Pac-10, the Big East

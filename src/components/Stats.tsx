@@ -229,8 +229,8 @@ function GameCard({ game, own }: { game: GameStats; own: boolean }) {
 
 /**
  * One split: a row a group, with the average points a player of that group
- * was worth (out of 100, also drawn as a bar), how many there were and how
- * many were named at all.
+ * was worth (out of 100, also drawn as a bar), how many hints it took to name
+ * the ones who were named, the share named at all and how many there were.
  */
 function SplitTable({ caption, rows }: { caption: string; rows: Split[] }) {
   return (
@@ -240,9 +240,10 @@ function SplitTable({ caption, rows }: { caption: string; rows: Split[] }) {
         <tr>
           <th scope="col">Group</th>
           <th scope="col" aria-hidden="true" />
-          <th scope="col">Average</th>
-          <th scope="col">Players</th>
+          <th scope="col">Avg pts</th>
+          <th scope="col">Avg hints</th>
           <th scope="col">Named</th>
+          <th scope="col">Players</th>
         </tr>
       </thead>
       <tbody>
@@ -254,11 +255,12 @@ function SplitTable({ caption, rows }: { caption: string; rows: Split[] }) {
                 <i style={{ width: `${r.average}%` }} />
               </span>
             </td>
-            <td>{r.players ? num(r.average) : '–'}</td>
-            <td>{num(r.players)}</td>
+            <td className="avg">{r.players ? num(r.average) : '–'}</td>
+            <td>{r.named ? (r.hints / r.named).toFixed(1) : '–'}</td>
             <td>
               {r.players ? `${Math.round((r.named / r.players) * 100)}%` : '–'}
             </td>
+            <td>{num(r.players)}</td>
           </tr>
         ))}
       </tbody>
@@ -274,8 +276,11 @@ function Splits({ stats, own }: { stats: PlayerStats; own: boolean }) {
     <section className="stat-card">
       <h3>Who {own ? 'you' : 'they'} know</h3>
       <p className="muted small">
-        Average points a player, out of 100, over {num(splits.players)} players
-        {own ? '' : ' (the last two days’ are left out)'}.
+        Over {num(splits.players)} players
+        {own ? '' : ' (the last two days’ are left out)'}. Avg pts is points a
+        player, out of 100: the fewer hints, the more points. Avg hints is how
+        many it took to name the ones {own ? 'you' : 'they'} got: 0 is on the
+        photo alone, 3 is multiple choice.
       </p>
       <SplitTable
         caption="Power conferences vs everyone else"

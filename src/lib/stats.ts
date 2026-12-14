@@ -120,6 +120,12 @@ export interface Split {
   points: number
   /** How many of them were named (at any stage). */
   named: number
+  /**
+   * Hints it took to name them, summed over the ones named: 0 on the photo
+   * alone, 1 with his name, 2 with his conference, 3 at multiple choice. A
+   * miss adds none — `hints / named` is how quickly he was named, when he was.
+   */
+  hints: number
   /** Points a player, rounded (0–100); 0 with none. */
   average: number
 }
@@ -390,7 +396,15 @@ class Tally {
     if (!row)
       this.rows.set(
         key,
-        (row = { key, label, players: 0, points: 0, named: 0, average: 0 }),
+        (row = {
+          key,
+          label,
+          players: 0,
+          points: 0,
+          named: 0,
+          hints: 0,
+          average: 0,
+        }),
       )
     return row
   }
@@ -398,7 +412,10 @@ class Tally {
     const row = this.row(key, label)
     row.players++
     row.points += pointsOf(m)
-    if (m !== '0') row.named++
+    if (m !== '0') {
+      row.named++
+      row.hints += 4 - Number(m)
+    }
   }
   list(): Split[] {
     return [...this.rows.values()].map((r) => ({

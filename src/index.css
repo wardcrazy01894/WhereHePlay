@@ -887,6 +887,10 @@ textarea {
 .stat-split thead th:not(:first-child) {
   width: 4.2em;
 }
+/* The number the bar draws: the one to read first. */
+.stat-split td.avg {
+  font-weight: 700;
+}
 .stat-more {
   margin-top: 14px;
 }
@@ -991,7 +995,9 @@ textarea {
   .stat-marks li {
     grid-template-columns: 1.4rem 8.6rem 1fr 2rem;
   }
-  .stat-split .bar {
-    width: 22%;
+  /* Four numbers a row leave no room for the bar on a phone. */
+  .stat-split .bar,
+  .stat-split thead th[aria-hidden] {
+    display: none;
   }
 }
