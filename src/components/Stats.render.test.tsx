@@ -126,14 +126,31 @@ describe('Stats', () => {
       within(t).getByRole('row', { name: new RegExp(`^${name}`) })
 
     const power = table('Power conferences vs everyone else')
-    // Average, players, named (the bar is decoration, hidden from readers).
-    expect(cells(row(power, 'Power conferences'))).toEqual(['75', '3', '100%'])
-    expect(cells(row(power, 'Everyone else'))).toEqual(['13', '2', '50%'])
+    // Average points, average hints before naming him, share named, players
+    // (the bar is decoration, hidden from readers).
+    expect(
+      within(power)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Group', 'Avg pts', 'Avg hints', 'Named', 'Players'])
+    expect(cells(row(power, 'Power conferences'))).toEqual([
+      '75',
+      '1.0',
+      '100%',
+      '3',
+    ])
+    expect(cells(row(power, 'Everyone else'))).toEqual([
+      '13',
+      '3.0',
+      '50%',
+      '2',
+    ])
+    expect(within(who).getByText(/0 is on the photo alone/)).toBeTruthy()
     expect(within(who).getByText(/plus the Pac-12/)).toBeTruthy()
 
     const leagues = table('NFL vs NBA')
-    expect(cells(row(leagues, 'NFL'))).toEqual(['58', '3', '100%'])
-    expect(cells(row(leagues, 'NBA'))).toEqual(['38', '2', '50%'])
+    expect(cells(row(leagues, 'NFL'))).toEqual(['58', '1.7', '100%', '3'])
+    expect(cells(row(leagues, 'NBA'))).toEqual(['38', '1.0', '50%', '2'])
 
     expect(
       within(table('By era (final college season)'))
@@ -170,7 +187,7 @@ describe('Stats', () => {
     const nba = within(screen.getByRole('table', { name: 'NFL vs NBA' }))
       .getByRole('rowheader', { name: 'NBA' })
       .closest('tr')!
-    expect(cells(nba)).toEqual(['–', '0', '–'])
+    expect(cells(nba)).toEqual(['–', '–', '–', '0'])
   })
 
   it('Sicko Mode sits under its game; its row opens its charts', () => {
