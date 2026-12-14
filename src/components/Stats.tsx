@@ -317,9 +317,9 @@ function Recent({ stats }: { stats: PlayerStats }) {
 
 /**
  * The numbers themselves, scores first: all games, a card per game known,
- * then who they know and the recent games. `own` is the viewer's own stats (the page below);
- * without it they are another player's (PlayerStats.tsx), and the wording
- * says "they".
+ * then who they know and the recent games. `own` is the viewer's own stats
+ * (the page below); without it they are another player's (PlayerStats.tsx),
+ * and the wording says "they".
  */
 export function StatsBody({
   stats,
