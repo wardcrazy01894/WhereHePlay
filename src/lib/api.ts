@@ -95,6 +95,15 @@ export function fetchPlayer(
   })
 }
 
+/**
+ * The caller's own kept results (board, day, marks), from every device —
+ * what the stats page adds to this device's saves. The worker's word:
+ * `buildStats` (src/lib/stats.ts) reads it. A worker that predates the
+ * route answers 404.
+ */
+export const fetchHistory = (token: string) =>
+  post<{ scores: unknown }>('/history', { token })
+
 /** A streak as the server keeps it (one per board, per player). */
 export interface ServerStreak {
   board: string

@@ -62,6 +62,10 @@ Cross-device sync also lives in the worker (`/me` returns the player's
 streaks and recent results): until it is redeployed the site behaves as
 before — nothing syncs, nothing breaks.
 
+The stats page adds the player's results from other devices through
+`/history`: until `npm run worker:deploy` is run it shows the device's own
+days and says the leaderboard could not be reached.
+
 Player stats (the 📊 on a leaderboard row) are the `/player` route plus the
 `id` on `/board` rows: until `npm run worker:deploy` is run the rows have no
 📊 and nothing else changes. Migration `0002_scores_by_player.sql` adds the

@@ -434,10 +434,11 @@ export function App() {
         )}
 
         {ready && view.screen === 'stats' && (
-          // Keyed by the account: signing in or out with this screen open
+          // Keyed by the identity: signing in or out with this screen open
           // (the profile button is in the header) shows that account's view.
           <Stats
-            key={identity.username ?? ''}
+            key={identity.token}
+            token={identity.token}
             players={players}
             // The real local day, never a ?date= practice day.
             today={getDateKey()}

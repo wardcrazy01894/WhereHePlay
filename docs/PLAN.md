@@ -96,10 +96,14 @@ shown streak is the larger of the device's and the server's.
 
 **Stats** (`src/lib/stats.ts`, `src/components/Stats.tsx`): the "📊 Your
 stats" screen, opened from the home screen or the profile dialog. It is
-counted from the dailies finished **on this device** (`allDailies` reads
-every `daily:<board>:<date>` save) plus the stored streaks, so history is per
-device while a streak follows the account; nothing is fetched. Signed in, a
-day whose `owner` is another account is left out. It shows, scores first
+counted from the dailies finished on this device (`allDailies` reads every
+`daily:<board>:<date>` save), shown at once, **plus the player's own results
+on every device** as the worker keeps them (`/history`, below) and the stored
+streaks — so it shows the same days as the 📊 on the player's own
+leaderboard row. A day saved here stands as saved (it knows its lineup); a
+day known only to the worker has its lineup drawn again. Without the API, or
+when it cannot be reached, the device's days alone are shown and the page
+says so. Signed in, a day whose `owner` is another account is left out. It shows, scores first
 (all games, then each game's card, then who you know, then recent games):
 
 - all games: days played, dailies finished, total points, perfect games;
@@ -343,6 +347,10 @@ by the client (§Modes and storage — Stats).
 Read through the `scores_player` index (migration 0002). A worker that
 predates the route answers 404 and sends no `id`: the 📊 is simply not
 shown.
+
+**History** (`/history`): `{token}` → the caller's own kept results (board,
+day, marks; at most 2,500, newest first), for their stats page. Only ever the
+token's own player; an unknown token has none and creates nothing.
 
 **Abuse controls:** fails closed without the rate-limit binding; 60
 requests/min per IP; 5 login attempts/min per IP + username; 5 bug reports/min

@@ -704,6 +704,27 @@ export async function readPlayer(
 }
 
 /**
+ * A player's own kept results (board, day and marks), newest first and at
+ * most `limit` — what the stats page adds to the days saved on the device,
+ * so a day played elsewhere counts. Only ever the caller's own rows.
+ */
+export async function readHistory(db, playerId, limit = PLAYER_SCORES_LIMIT) {
+  if (playerId == null) return []
+  const res = await db
+    .prepare(
+      `SELECT board, date, marks FROM scores WHERE player_id = ?1
+       ORDER BY date DESC, board ASC LIMIT ?2`,
+    )
+    .bind(playerId, limit)
+    .all()
+  return (res.results ?? []).map((r) => ({
+    board: r.board,
+    date: r.date,
+    marks: r.marks,
+  }))
+}
+
+/**
  * What another device needs to pick up where this player left off: every
  * streak, and the results still inside the submission window (so "today",
  * whatever the device's time zone). Only ever the caller's own rows.
