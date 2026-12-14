@@ -370,6 +370,26 @@ describe('App', () => {
     expect(screen.getByText(/1 played/)).toBeTruthy()
     expect(screen.getByRole('combobox')).toBeTruthy()
   })
+
+  it('the stats page opens from the home screen and from the profile dialog', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'NFL' })
+    fireEvent.click(screen.getByRole('button', { name: /Your stats/ }))
+    expect(screen.getByRole('heading', { name: 'Your stats' })).toBeTruthy()
+    expect(screen.getByText(/Nothing here yet/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '← All games' }))
+    expect(screen.queryByRole('heading', { name: 'Your stats' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /Set name/ }))
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Your profile' })).getByRole(
+        'button',
+        { name: /See your stats/ },
+      ),
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Your stats' })).toBeTruthy()
+  })
 })
 
 describe('resolveDay (?date= practice days)', () => {

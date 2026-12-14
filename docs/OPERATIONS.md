@@ -62,6 +62,12 @@ Cross-device sync also lives in the worker (`/me` returns the player's
 streaks and recent results): until it is redeployed the site behaves as
 before — nothing syncs, nothing breaks.
 
+Player stats (the 📊 on a leaderboard row) are the `/player` route plus the
+`id` on `/board` rows: until `npm run worker:deploy` is run the rows have no
+📊 and nothing else changes. Migration `0002_scores_by_player.sql` adds the
+index `/player` reads through (`npm run worker:migrate`); it is an index
+only, so the route also works — by walking the table — before it is applied.
+
 A new leaderboard board (e.g. the `-sicko` boards) is a worker code
 change: until `npm run worker:deploy` is run, the deployed worker answers
 `unknown board`, and that daily plays normally but shows "The leaderboard is

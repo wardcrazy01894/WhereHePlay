@@ -16,6 +16,10 @@ import {
   ensurePlayer,
   submitAndRank,
   readBoard,
+  readPlayer,
+  updateStreak,
+  validatePlayerQuery,
+  PLAYER_SCORES_LIMIT,
   pruneIfDue,
   pruneOrphanPlayers,
   registerAccount,
@@ -252,8 +256,11 @@ describe('scores + board (real SQL)', () => {
     expect(board.entries.map((e) => e.score)).toEqual([500, 300, 300])
     expect(board.entries[2].you).toBe(true)
     expect(board.entries[0].name).toBe('Anonymous')
-    // Nothing identifying leaks.
+    // Nothing identifying leaks: the id is the row number /player is asked
+    // with, never a username or a token.
+    expect(board.entries.map((e) => e.id)).toContain(me.id)
     expect(Object.keys(board.entries[0]).sort()).toEqual([
+      'id',
       'marks',
       'name',
       'score',
@@ -296,7 +303,103 @@ describe('scores + board (real SQL)', () => {
   })
 })
 
+describe('player stats (real SQL)', () => {
+  const NOW = 1_800_000_000_000
+  const play = async (t, board, date, marks) => {
+    const p = await ensurePlayer(db, tok(t), NOW)
+    const row = { board, date, marks, score: scoreForMarks(marks) }
+    await submitAndRank(db, row, p.id, NOW)
+    await updateStreak(db, row, p.id, NOW)
+    return p.id
+  }
+
+  it('validatePlayerQuery: a board, a day and a row id', () => {
+    const ok = { board: 'nfl', date: '2026-12-14', id: 7 }
+    expect(validatePlayerQuery(ok)).toEqual({ ok: true, value: ok })
+    expect(validatePlayerQuery({ ...ok, board: 'golf' }).ok).toBe(false)
+    expect(validatePlayerQuery({ ...ok, date: '2026-02-30' }).ok).toBe(false)
+    for (const id of [0, -1, 1.5, '7', null, undefined, 2 ** 60])
+      expect(validatePlayerQuery({ ...ok, id }).ok).toBe(false)
+    expect(validatePlayerQuery(null).ok).toBe(false)
+  })
+
+  it('every result and streak of a player listed on that board that day', async () => {
+    const a = await play('a', 'nfl', '2026-12-13', '44444')
+    await play('a', 'nfl', '2026-12-14', '43210')
+    await play('a', 'mixed-sicko', '2026-12-14', '00000')
+    const b = await play('b', 'nfl', '2026-12-14', '11111')
+    await db
+      .prepare(`UPDATE players SET name = 'Al', username = 'al' WHERE id = ?1`)
+      .bind(a)
+      .run()
+
+    const got = await readPlayer(db, 'nfl', '2026-12-14', a)
+    expect(got).toEqual({
+      name: 'Al',
+      streaks: [
+        { board: 'mixed-sicko', current: 1, best: 1, last: '2026-12-14' },
+        { board: 'nfl', current: 2, best: 2, last: '2026-12-14' },
+      ],
+      // Newest first; no score (the marks say it), nothing but the result.
+      scores: [
+        { board: 'mixed-sicko', date: '2026-12-14', marks: '00000' },
+        { board: 'nfl', date: '2026-12-14', marks: '43210' },
+        { board: 'nfl', date: '2026-12-13', marks: '44444' },
+      ],
+    })
+    // Never a username or a token.
+    expect(JSON.stringify(got)).not.toMatch(/username|token|"al"/)
+    expect((await readPlayer(db, 'nfl', '2026-12-14', b)).name).toBe(
+      'Anonymous',
+    )
+  })
+
+  it('opens nothing for a player who is not on that board that day', async () => {
+    const a = await play('a', 'nfl', '2026-12-13', '44444')
+    expect(await readPlayer(db, 'nfl', '2026-12-14', a)).toBeNull()
+    expect(await readPlayer(db, 'nba', '2026-12-13', a)).toBeNull()
+    expect(await readPlayer(db, 'nfl', '2026-12-13', a + 99)).toBeNull()
+  })
+
+  it('at most `limit` results, the newest ones', async () => {
+    expect(PLAYER_SCORES_LIMIT).toBeGreaterThanOrEqual(400 * 6)
+    const a = await play('a', 'nfl', '2026-12-12', '44444')
+    await play('a', 'nfl', '2026-12-13', '44444')
+    await play('a', 'nfl', '2026-12-14', '44444')
+    const got = await readPlayer(db, 'nfl', '2026-12-12', a, 2)
+    expect(got.scores.map((r) => r.date)).toEqual(['2026-12-14', '2026-12-13'])
+  })
+
+  it('the scores_player index exists (migration 0002)', async () => {
+    const idx = await db
+      .prepare(`SELECT name FROM sqlite_master WHERE type = 'index'`)
+      .all()
+    expect(idx.results.map((r) => r.name)).toContain('scores_player')
+  })
+})
+
 describe('worker routes', () => {
+  it('/player: the stats behind a board row, 404 for anyone not on it', async () => {
+    const date = today()
+    const body = { token: tok('a'), board: 'nfl', date }
+    await post('/score', { ...body, score: 250, marks: '43210' })
+    const board = await post('/board', body)
+    const { id } = board.body.entries[0]
+    expect(Number.isSafeInteger(id)).toBe(true)
+    const got = await post('/player', { board: 'nfl', date, id })
+    expect(got.status).toBe(200)
+    expect(got.body).toMatchObject({
+      ok: true,
+      name: 'Anonymous',
+      scores: [{ board: 'nfl', date, marks: '43210' }],
+      streaks: [{ board: 'nfl', current: 1, best: 1, last: date }],
+    })
+    expect((await post('/player', { board: 'nba', date, id })).status).toBe(404)
+    expect(
+      (await post('/player', { board: 'nfl', date, id: 'x' })).status,
+    ).toBe(400)
+  })
+
   it('fails closed without a rate limiter and rejects foreign origins', async () => {
     expect(
       (
@@ -338,7 +441,14 @@ describe('worker routes', () => {
     ).toBe('Spicy Al')
     const b = await post('/board', { board: 'mixed', date, token: tok('a') })
     expect(b.body.entries).toEqual([
-      { name: 'Spicy Al', score: 500, marks: '44444', streak: 1, you: true },
+      {
+        name: 'Spicy Al',
+        score: 500,
+        marks: '44444',
+        streak: 1,
+        you: true,
+        id: expect.any(Number),
+      },
     ])
   })
   it('register, then log in from another device and keep the same player', async () => {
@@ -501,7 +611,14 @@ describe('worker routes', () => {
       .body
     expect(nfl.total).toBe(1)
     expect(nfl.entries).toEqual([
-      { name: 'merged', score: 250, marks: '43210', streak: 4, you: true },
+      {
+        name: 'merged',
+        score: 250,
+        marks: '43210',
+        streak: 4,
+        you: true,
+        id: expect.any(Number),
+      },
     ])
     // NBA: the account's own earlier result stands; the anonymous one is gone.
     const nba = (await post('/board', { board: 'nba', date, token: phone }))
@@ -532,7 +649,14 @@ describe('worker routes', () => {
     // second's result is still second's.
     const b = await post('/board', { board: 'nfl', date, token: tok('b') })
     expect(b.body.entries).toEqual([
-      { name: 'second', score: 250, marks: '43210', streak: 1, you: true },
+      {
+        name: 'second',
+        score: 250,
+        marks: '43210',
+        streak: 1,
+        you: true,
+        id: expect.any(Number),
+      },
     ])
     // A wrong password merges nothing.
     await post('/score', {

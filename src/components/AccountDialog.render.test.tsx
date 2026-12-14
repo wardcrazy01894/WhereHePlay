@@ -33,4 +33,25 @@ describe('AccountDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(screen.queryByText('Not an email.')).toBeNull()
   })
+  it('offers the stats page when its owner has one', () => {
+    const onStats = vi.fn()
+    const { rerender } = render(
+      <AccountDialog
+        identity={identity}
+        onChange={() => {}}
+        onClose={() => {}}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: /See your stats/ })).toBeNull()
+    rerender(
+      <AccountDialog
+        identity={identity}
+        onChange={() => {}}
+        onClose={() => {}}
+        onStats={onStats}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /See your stats/ }))
+    expect(onStats).toHaveBeenCalledOnce()
+  })
 })

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Mode, Variant } from '../types'
+import type { BoardId, Mode, Player, Variant } from '../types'
 import {
   MODES,
   MODE_LABEL,
@@ -9,7 +9,9 @@ import {
   secondVariant,
 } from '../types'
 import { type Board, fetchBoard } from '../lib/api'
+import { getDateKey } from '../lib/daily'
 import { squares } from '../lib/share'
+import { PlayerStats } from './PlayerStats'
 
 interface Props {
   mode: Mode
@@ -20,9 +22,14 @@ interface Props {
   refreshKey?: number
   /** Given on the standalone screen: shows the mode and variant tabs. */
   onModeChange?: (m: Mode, v: Variant) => void
+  /** The dataset, for the splits of a player's stats (a row's 📊). */
+  players?: Player[] | null
+  /** The viewer's real local day, for a player's stats (default: now's). */
+  today?: string
 }
 
-/** The day's board for a mode: rank, name, squares, score, streak. */
+/** The day's board for a mode: rank, name, squares, score, streak — and a
+ *  button that opens that player's stats. */
 export function Leaderboard({
   mode,
   variant = 'standard',
@@ -30,6 +37,8 @@ export function Leaderboard({
   token,
   refreshKey,
   onModeChange,
+  players,
+  today,
 }: Props) {
   const [board, setBoard] = useState<Board | null>(null)
   const [error, setError] = useState('')
@@ -50,6 +59,16 @@ export function Leaderboard({
       live = false
     }
   }, [mode, variant, dateKey, token, refreshKey])
+
+  // The row whose player's stats are open, over the page: the board and day
+  // it was on go with it, since its id is only good for those.
+  const [stats, setStats] = useState<{
+    board: BoardId
+    dateKey: string
+    id: number
+    name: string
+    today: string
+  }>()
 
   // Rank = 1 + number of strictly better scores (ties share a rank).
   const rankOf = (score: number) =>
@@ -110,6 +129,28 @@ export function Leaderboard({
                 <span className="fire">
                   {e.streak > 1 ? `🔥${e.streak}` : ''}
                 </span>
+                {typeof e.id === 'number' ? (
+                  <button
+                    type="button"
+                    className="quiet stats-open"
+                    aria-label={`${e.name}’s stats`}
+                    title="See stats"
+                    onClick={() =>
+                      setStats({
+                        board: boardId(mode, variant),
+                        dateKey,
+                        id: e.id as number,
+                        name: e.name,
+                        // The real local day, never a practice day.
+                        today: today ?? getDateKey(),
+                      })
+                    }
+                  >
+                    📊
+                  </button>
+                ) : (
+                  <span />
+                )}
               </li>
             ))}
           </ol>
@@ -117,6 +158,13 @@ export function Leaderboard({
             {board.total} player{board.total === 1 ? '' : 's'} today
           </p>
         </>
+      )}
+      {stats && (
+        <PlayerStats
+          {...stats}
+          players={players}
+          onClose={() => setStats(undefined)}
+        />
       )}
     </section>
   )

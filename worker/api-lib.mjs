@@ -29,6 +29,11 @@ export const QUESTIONS = 5
 /** Points per mark character ('4' = photo only … '1' = multiple choice). */
 export const MARK_POINTS = { 4: 100, 3: 75, 2: 50, 1: 25, 0: 0 }
 export const TOP_LIMIT = 50
+/**
+ * Most results `/player` returns: every board of every day still kept (six
+ * dailies a day, RETENTION_DAYS of them) with room to spare.
+ */
+export const PLAYER_SCORES_LIMIT = 2500
 export const RETENTION_DAYS = 400
 export const MAX_TOKENS_PER_ACCOUNT = 10
 /** Server half of the split KDF — small because Workers Free allows ~10 ms CPU. */
@@ -132,6 +137,18 @@ export function validateBoardQuery(body) {
   if (!isValidDateKey(date)) return fail(400, 'invalid date')
   const token = isValidToken(body?.token) ? body.token : null
   return { ok: true, value: { board, date, token } }
+}
+
+/** `/player`: the board row whose player's stats are asked for. */
+export function validatePlayerQuery(body) {
+  const board = body?.board
+  if (typeof board !== 'string' || !BOARDS.has(board))
+    return fail(400, 'unknown board')
+  const date = body?.date
+  if (!isValidDateKey(date)) return fail(400, 'invalid date')
+  const id = body?.id
+  if (!Number.isSafeInteger(id) || id < 1) return fail(400, 'invalid player')
+  return { ok: true, value: { board, date, id } }
 }
 
 /**
@@ -571,8 +588,9 @@ export async function updateStreak(db, { board, date }, playerId, now) {
  * The day's board: top TOP_LIMIT by score (earlier finisher first on ties)
  * with display names and each player's current streak (shown only on the
  * latest day they played — an older day's board shows 0, since streak history
- * is not kept), plus the caller's own row when they are outside the top. Never exposes ids,
- * usernames or tokens.
+ * is not kept), plus the caller's own row when they are outside the top. Never exposes
+ * usernames or tokens. A row's `id` is its player's row number, which is
+ * what that player's stats are asked for with (`readPlayer`).
  */
 export async function readBoard(db, board, date, playerId = null) {
   const cols = `p.name AS name, s.score AS score, s.marks AS marks, s.player_id AS pid,
@@ -601,12 +619,71 @@ export async function readBoard(db, board, date, playerId = null) {
     score: Number(r.score),
     marks: r.marks,
     streak: Number(r.streak) || 0,
+    id: Number(r.pid),
     ...(playerId != null && r.pid === playerId ? { you: true } : {}),
   })
   const entries = topRes.results.map(shape)
   const own = mineRes.results[0]
   if (own && !entries.some((e) => e.you)) entries.push(shape(own))
   return { total: Number(countRes.results[0].total) || 0, entries }
+}
+
+/**
+ * A player's stats, for anyone looking at a board they are on: the display
+ * name, every streak, and the results still kept (board, day and marks),
+ * newest first and at most `limit`. The client counts them (`serverStats` in
+ * src/lib/stats.ts).
+ *
+ * Asked for by a row of a board — `id` is that row's — and null unless that
+ * player has a result on that board that day: what is served is about
+ * someone already listed there, and the ids of players who are on no board
+ * open nothing. Never a username or a token.
+ *
+ * Reads the player's rows through the (player_id, date) index of migration
+ * 0002; without it the answer is the same, read by walking the table.
+ */
+export async function readPlayer(
+  db,
+  board,
+  date,
+  id,
+  limit = PLAYER_SCORES_LIMIT,
+) {
+  const listed = await db
+    .prepare(
+      `SELECT p.name AS name FROM scores s JOIN players p ON p.id = s.player_id
+       WHERE s.board = ?1 AND s.date = ?2 AND s.player_id = ?3`,
+    )
+    .bind(board, date, id)
+    .first()
+  if (!listed) return null
+  const streaks = db
+    .prepare(
+      `SELECT board, current, best, last_played_date AS last FROM streaks
+       WHERE player_id = ?1 ORDER BY board`,
+    )
+    .bind(id)
+  const scores = db
+    .prepare(
+      `SELECT board, date, marks FROM scores WHERE player_id = ?1
+       ORDER BY date DESC, board ASC LIMIT ?2`,
+    )
+    .bind(id, limit)
+  const [st, sc] = await db.batch([streaks, scores])
+  return {
+    name: listed.name || 'Anonymous',
+    streaks: st.results.map((r) => ({
+      board: r.board,
+      current: Number(r.current),
+      best: Number(r.best),
+      last: r.last,
+    })),
+    scores: sc.results.map((r) => ({
+      board: r.board,
+      date: r.date,
+      marks: r.marks,
+    })),
+  }
 }
 
 /**
