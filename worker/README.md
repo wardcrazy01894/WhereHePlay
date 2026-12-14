@@ -27,6 +27,7 @@ All routes are `POST` with JSON:
 | ----------- | ---------------------------------- | ------------------------------------- |
 | `/score`    | `token, board, date, score, marks` | `rank, total, score, streak`          |
 | `/board`    | `board, date, token?`              | `total, entries[]`                    |
+| `/player`   | `board, date, id, token?`          | `name, streaks[], scores[]`           |
 | `/me`       | `token`                            | `name, username, streaks[], scores[]` |
 | `/name`     | `token, name`                      | `name, username`                      |
 | `/register` | `token, username, pass`            | `name, username`                      |
@@ -38,6 +39,12 @@ All routes are `POST` with JSON:
 `mixed-beginner`, `nfl-sicko`, `nba-sicko`, `mixed-sicko` (`BOARDS` in
 `api-lib.mjs`; the `-beginner` boards ended on 2026-11-13, Sicko Mode took
 their place the next day); anything else is a 400.
+
+`/board` rows carry an `id` (the player's row number); `/player` takes it,
+with the board and day it was listed on, and returns that player's streaks
+and kept results (board, date, marks) for the stats dialog — 404 unless
+`/board` shows that row to the caller: in that board's top 50 that day, or
+the caller's own (`token`).
 
 `pass` is the client-derived key (64 hex chars), never the password.
 

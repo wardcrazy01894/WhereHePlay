@@ -35,6 +35,7 @@ import {
 import { DailyGame } from './components/DailyGame'
 import { FreePlay } from './components/FreePlay'
 import { Leaderboard } from './components/Leaderboard'
+import { Stats } from './components/Stats'
 import { AccountDialog } from './components/AccountDialog'
 import { BugReport } from './components/BugReport'
 import { PlayerSearch } from './components/PlayerSearch'
@@ -44,6 +45,7 @@ type View =
   | { screen: 'daily'; mode: Mode; variant: Variant }
   | { screen: 'free'; mode: Mode }
   | { screen: 'board'; mode: Mode; variant: Variant }
+  | { screen: 'stats' }
 
 const MODE_BLURB: Record<Mode, string> = {
   mixed: 'NFL and NBA players, shuffled together',
@@ -380,6 +382,12 @@ export function App() {
                   🏆 Leaderboards
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setView({ screen: 'stats' })}
+              >
+                📊 Your stats
+              </button>
               <button type="button" onClick={() => setSearchOpen(true)}>
                 🔎 Is he in the game?
               </button>
@@ -418,9 +426,22 @@ export function App() {
             dateKey={dateKey}
             token={identity.token}
             refreshKey={identity.name.length}
+            players={players}
             onModeChange={(mode, variant) =>
               setView({ screen: 'board', mode, variant })
             }
+          />
+        )}
+
+        {ready && view.screen === 'stats' && (
+          // Keyed by the account: signing in or out with this screen open
+          // (the profile button is in the header) shows that account's view.
+          <Stats
+            key={identity.username ?? ''}
+            players={players}
+            // The real local day, never a ?date= practice day.
+            today={getDateKey()}
+            username={identity.username}
           />
         )}
 
@@ -446,6 +467,10 @@ export function App() {
           identity={identity}
           onChange={changeIdentity}
           onClose={() => setAccountOpen(false)}
+          onStats={() => {
+            setAccountOpen(false)
+            setView({ screen: 'stats' })
+          }}
         />
       )}
 
@@ -453,8 +478,8 @@ export function App() {
         <BugReport
           context={{
             screen:
-              view.screen === 'home'
-                ? 'home'
+              view.screen === 'home' || view.screen === 'stats'
+                ? view.screen
                 : view.screen === 'free'
                   ? `free ${view.mode}`
                   : `${view.screen} ${boardId(view.mode, onDay(view.variant))}`,

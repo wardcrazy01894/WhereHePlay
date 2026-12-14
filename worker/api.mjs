@@ -6,6 +6,9 @@
  * Routes (all POST, JSON in/out; a token never travels in a URL):
  *   /score     { token, board, date, score, marks } → { rank, total, streak }
  *   /board     { board, date, token? }              → { total, entries[] }
+ *   /player    { board, date, id, token? }          → { name, streaks[],
+ *              scores[] }  (the stats of a player on that board that day;
+ *              `id` is their row's in /board's answer)
  *   /me        { token }                            → { name, username }
  *   /name      { token, name }                      → { name, username }
  *   /register  { token, username, pass }            → { name, username }
@@ -30,6 +33,7 @@ import {
   originAllowed,
   validateScore,
   validateBoardQuery,
+  validatePlayerQuery,
   validateName,
   validateUsername,
   isValidPass,
@@ -43,6 +47,7 @@ import {
   submitAndRank,
   updateStreak,
   readBoard,
+  readPlayer,
   readProgress,
   pruneIfDue,
   allowedOrigins,
@@ -147,6 +152,17 @@ export default {
             me?.id ?? null,
           )
           return reply({ ok: true, ...board })
+        }
+        case '/player': {
+          const v = validatePlayerQuery(body)
+          if (!v.ok) return bad(v)
+          const { board, date, id, token } = v.value
+          const me = token ? await playerForToken(db, token) : null
+          const player = await readPlayer(db, board, date, id, {
+            callerId: me?.id ?? null,
+          })
+          if (!player) return reply({ error: 'not found' }, 404)
+          return reply({ ok: true, ...player })
         }
         case '/me': {
           if (!isValidToken(body.token))

@@ -6,9 +6,9 @@
  * treated as absent, never thrown.
  */
 import type { BoardId, Mode, Variant } from '../types'
-import { boardId } from '../types'
+import { boardId, parseBoardId } from '../types'
 import type { QuestionState } from './game'
-import { addDays } from './daily'
+import { addDays, isValidDateKey } from './daily'
 
 const PREFIX = 'whp:v2:'
 
@@ -65,6 +65,31 @@ export function loadDaily(
 }
 export function saveDaily(g: DailyGame): void {
   write(`daily:${boardId(g.mode, g.variant)}:${g.dateKey}`, g)
+}
+
+/**
+ * Every daily saved on this device, finished or not, oldest first — what the
+ * stats page counts (src/lib/stats.ts).
+ */
+export function allDailies(): DailyGame[] {
+  const out: DailyGame[] = []
+  try {
+    const head = `${PREFIX}daily:`
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) ?? ''
+      if (!key.startsWith(head)) continue
+      // `<board>:<date>` — neither half holds a colon.
+      const [board, dateKey, ...more] = key.slice(head.length).split(':')
+      const parsed = parseBoardId(board)
+      if (more.length || !parsed || !isValidDateKey(dateKey ?? '')) continue
+      const g = loadDaily(parsed.mode, dateKey, parsed.variant)
+      if (g) out.push(g)
+    }
+  } catch {
+    // Storage blocked: nothing is saved, so nothing to list.
+  }
+  const order = (g: DailyGame) => `${g.dateKey}:${boardId(g.mode, g.variant)}`
+  return out.sort((a, b) => (order(a) < order(b) ? -1 : 1))
 }
 
 // ---- Streaks + history --------------------------------------------------------

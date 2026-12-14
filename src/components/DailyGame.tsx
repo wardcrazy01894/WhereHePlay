@@ -263,6 +263,7 @@ export function DailyGame(props: Props) {
             dateKey={dateKey}
             token={identity.token}
             refreshKey={boardKey + (identity.name ? 1000 : 0)}
+            players={players}
           />
         )}
       </div>
