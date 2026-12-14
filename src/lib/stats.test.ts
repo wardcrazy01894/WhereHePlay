@@ -296,18 +296,65 @@ describe('splits (who the questions were)', () => {
   })
 })
 
-describe('serverStats (another player, from the worker’s rows)', () => {
-  // A dataset deep enough to draw from: eight per league and tier.
-  const players: Player[] = []
-  for (const l of ['nfl', 'nba'] as League[])
-    for (const t of ['easy', 'medium', 'hard'] as Tier[])
-      for (let i = 0; i < 8; i++)
-        players.push({
-          ...pl(`${l}-${t}-${i}`, l, i % 2 ? 'SEC' : 'MAC', 2010),
-          t,
-          e: 0,
-        })
+// A dataset deep enough to draw from: eight per league and tier.
+const players: Player[] = []
+for (const l of ['nfl', 'nba'] as League[])
+  for (const t of ['easy', 'medium', 'hard'] as Tier[])
+    for (let i = 0; i < 8; i++)
+      players.push({
+        ...pl(`${l}-${t}-${i}`, l, i % 2 ? 'SEC' : 'MAC', 2010),
+        t,
+        e: 0,
+      })
 
+describe('buildStats with the account’s own results from the worker', () => {
+  it('days played on another device count too; a day saved here is counted once, as saved', () => {
+    const lineup = dailyLineup(players, 'nfl', TODAY).map((p) => p.id)
+    const s = buildStats(
+      [game('nfl', TODAY, '44444', lineup)],
+      none,
+      TODAY,
+      players,
+      [
+        { board: 'nfl', date: TODAY, marks: '00000' }, // the same day
+        { board: 'mixed', date: TODAY, marks: '43210' },
+        { board: 'mixed', date: '2026-12-13', marks: '44444' },
+        { board: 'golf', date: '2026-12-13', marks: '44444' },
+        'junk',
+      ],
+    )
+    expect(s.summary).toEqual({
+      days: 2,
+      dailies: 3,
+      totalPoints: 500 + 250 + 500,
+      perfect: 2,
+    })
+    expect(gameOf(s, 'nfl').totalPoints).toBe(500)
+    const mixed = gameOf(s, 'mixed')
+    expect([mixed.played, mixed.average, mixed.streak]).toEqual([2, 375, 2])
+    // They are the player's own finished days: today's players count in the
+    // splits (unlike another player's — see serverStats).
+    expect(s.splits.players).toBe(15)
+  })
+
+  it('not a list (an older worker, a failed call): the saves alone', () => {
+    const s = buildStats([game('nfl', TODAY, '44444')], none, TODAY, FIVE, {
+      error: 'not found',
+    })
+    expect(s.summary.dailies).toBe(1)
+  })
+
+  it('a row dated past tomorrow is counted but never drawn (the walk is bounded)', () => {
+    const s = buildStats([], none, TODAY, players, [
+      { board: 'nfl', date: addDays(TODAY, 1), marks: '44444' },
+      { board: 'nfl', date: addDays(TODAY, 400), marks: '44444' },
+    ])
+    expect(s.summary.dailies).toBe(2)
+    expect(s.splits.players).toBe(5)
+  })
+})
+
+describe('serverStats (another player, from the worker’s rows)', () => {
   it('counts the rows like saves, with the stored streaks', () => {
     const s = serverStats(
       [

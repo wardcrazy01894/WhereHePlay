@@ -1,8 +1,8 @@
 /**
  * The stats page's numbers — pure. Built from the dailies finished on THIS
- * device (`daily:<board>:<date>` saves) and the stored streaks
- * (`stats:<board>`), so the history is per device while a streak follows the
- * account (src/lib/sync.ts folds the server's into the stored one).
+ * device (`daily:<board>:<date>` saves), the player's own results as the
+ * worker keeps them (`/history` — the days played on other devices) and the
+ * stored streaks (`stats:<board>`).
  *
  * Another player's (a leaderboard row's 📊) are the same numbers, counted
  * from what the worker keeps of them instead: `serverStats`.
@@ -274,11 +274,12 @@ function dayOf(g: unknown, byId: ReadonlyMap<string, Player>): Day | null {
 /**
  * The lineup a worker row was played on, drawn again — or UNKNOWN when it
  * cannot or must not be:
- *  - a day that may not be over everywhere: the viewer's today, and their
- *    yesterday too (a viewer in Sydney is a day ahead of one in Los Angeles,
- *    who may still be asked for those players). This also bounds the walk
- *    `dailyLineup` makes from puzzle #1, which a far-future date would run
- *    away with;
+ *  - another player's day that may not be over everywhere: the viewer's
+ *    today, and their yesterday too (a viewer in Sydney is a day ahead of
+ *    one in Los Angeles, who may still be asked for those players). The
+ *    viewer's `own` rows are days they finished, so only a date past
+ *    tomorrow is refused — which, either way, bounds the walk `dailyLineup`
+ *    makes from puzzle #1 (a far-future date would run away with it);
  *  - a day before puzzle #1, or a second daily on the wrong side of the swap
  *    (posted by a stale tab): the lineup would not be the one played.
  */
@@ -288,9 +289,12 @@ function drawn(
   variant: Variant,
   dateKey: string,
   today: string,
+  own: boolean,
 ): Lineup {
-  if (!players || dateKey < EPOCH_DATE_KEY || dateKey >= addDays(today, -1))
-    return UNKNOWN
+  const tooLate = own
+    ? dateKey > addDays(today, 1)
+    : dateKey >= addDays(today, -1)
+  if (!players || dateKey < EPOCH_DATE_KEY || tooLate) return UNKNOWN
   if (variant !== 'standard' && variant !== secondVariant(dateKey))
     return UNKNOWN
   try {
@@ -306,6 +310,7 @@ function dayOfRow(
   row: unknown,
   players: Player[] | null,
   today: string,
+  own = false,
 ): Day | null {
   if (!row || typeof row !== 'object') return null
   const { board, date, marks } = row as Record<string, unknown>
@@ -322,7 +327,7 @@ function dayOfRow(
     dateKey: date,
     marks: read,
     points: read.reduce((sum, m) => sum + pointsOf(m), 0),
-    lineup: drawn(players, parsed.mode, parsed.variant, date, today),
+    lineup: drawn(players, parsed.mode, parsed.variant, date, today, own),
   }
 }
 
@@ -524,17 +529,31 @@ function countDays(
  * device (`allDailies`), finished or not — only whole, finished ones count,
  * each board's day once. `statsOf` reads a board's stored streak
  * (`loadStats`); `today` is the player's real local day; `players` is the
- * dataset, for the splits.
+ * dataset, for the splits (the very array the app holds, so lineups already
+ * drawn are reused).
+ *
+ * `rows` is the player's own results from the worker (`/history`: board, day
+ * and marks) — the days finished on other devices. A day saved here stands
+ * as saved (it knows its lineup); the rest are counted like the saves, their
+ * lineups drawn again. The worker's word, not ours: anything that is not a
+ * list of results is ignored.
  */
 export function buildStats(
   saves: readonly DailyGame[],
   statsOf: (board: BoardId) => Stats,
   today: string,
-  players: readonly Player[] = [],
+  players: Player[] = [],
+  rows: unknown = [],
 ): PlayerStats {
   const byId = new Map(players.map((p) => [p.id, p]))
   return countDays(
-    saves.map((g) => dayOf(g, byId)),
+    [
+      // First seen wins in countDays: the saves before the worker's rows.
+      ...saves.map((g) => dayOf(g, byId)),
+      ...(Array.isArray(rows) ? rows : []).map((row) =>
+        dayOfRow(row, players, today, true),
+      ),
+    ],
     statsOf,
     today,
   )

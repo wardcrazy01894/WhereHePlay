@@ -28,6 +28,7 @@ All routes are `POST` with JSON:
 | `/score`    | `token, board, date, score, marks` | `rank, total, score, streak`          |
 | `/board`    | `board, date, token?`              | `total, entries[]`                    |
 | `/player`   | `board, date, id, token?`          | `name, streaks[], scores[]`           |
+| `/history`  | `token`                            | `scores[]` (the caller's own, all)    |
 | `/me`       | `token`                            | `name, username, streaks[], scores[]` |
 | `/name`     | `token, name`                      | `name, username`                      |
 | `/register` | `token, username, pass`            | `name, username`                      |

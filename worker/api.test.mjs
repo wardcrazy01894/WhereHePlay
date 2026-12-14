@@ -17,6 +17,7 @@ import {
   submitAndRank,
   readBoard,
   readPlayer,
+  readHistory,
   updateStreak,
   validatePlayerQuery,
   PLAYER_SCORES_LIMIT,
@@ -410,6 +411,20 @@ describe('player stats (real SQL)', () => {
     expect(await readPlayer(db, 'nfl', day, last)).not.toBeNull()
   })
 
+  it('readHistory: every kept result of one player, newest first, capped', async () => {
+    const a = await play('a', 'nfl', '2026-12-13', '44444')
+    await play('a', 'mixed', '2026-12-14', '43210')
+    await play('a', 'nfl', '2026-12-14', '00000')
+    await play('b', 'nfl', '2026-12-14', '11111')
+    expect(await readHistory(db, a)).toEqual([
+      { board: 'mixed', date: '2026-12-14', marks: '43210' },
+      { board: 'nfl', date: '2026-12-14', marks: '00000' },
+      { board: 'nfl', date: '2026-12-13', marks: '44444' },
+    ])
+    expect(await readHistory(db, a, 1)).toHaveLength(1)
+    expect(await readHistory(db, null)).toEqual([])
+  })
+
   it('the scores_player index exists (migration 0002)', async () => {
     const idx = await db
       .prepare(`SELECT name FROM sqlite_master WHERE type = 'index'`)
@@ -419,6 +434,35 @@ describe('player stats (real SQL)', () => {
 })
 
 describe('worker routes', () => {
+  it('/history: the caller’s own results, and nobody else’s', async () => {
+    const date = today()
+    await post('/score', {
+      token: tok('a'),
+      board: 'mixed',
+      date,
+      score: 250,
+      marks: '43210',
+    })
+    await post('/score', {
+      token: tok('b'),
+      board: 'mixed',
+      date,
+      score: 500,
+      marks: '44444',
+    })
+    const mine = await post('/history', { token: tok('a') })
+    expect(mine.status).toBe(200)
+    expect(mine.body).toEqual({
+      ok: true,
+      scores: [{ board: 'mixed', date, marks: '43210' }],
+    })
+    // A token the server has never seen has no history (and creates nothing).
+    expect((await post('/history', { token: tok('c') })).body.scores).toEqual(
+      [],
+    )
+    expect(db.prepare('SELECT COUNT(*) AS n FROM players').first().n).toBe(2)
+    expect((await post('/history', { token: 'nope' })).status).toBe(400)
+  })
   it('/player: the stats behind a board row, 404 for anyone not on it', async () => {
     const date = today()
     const body = { token: tok('a'), board: 'nfl', date }

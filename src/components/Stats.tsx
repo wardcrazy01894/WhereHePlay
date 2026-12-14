@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { BoardId, Player } from '../types'
 import { MODE_LABEL } from '../types'
+import { apiEnabled, fetchHistory } from '../lib/api'
 import { squares } from '../lib/share'
 import {
   type BoardStats,
@@ -18,11 +19,13 @@ import { allDailies, loadStats } from '../lib/storage'
 
 interface Props {
   /** The dataset: who each question was, for the splits. */
-  players: readonly Player[]
+  players: Player[]
   /** The player's real local day (never a `?date=` practice day). */
   today: string
   /** The account signed in, if any: its days and unowned ones are counted. */
   username?: string
+  /** The device's API token: its player's results on every device are added. */
+  token?: string
 }
 
 const num = (n: number) => n.toLocaleString('en-US')
@@ -382,28 +385,48 @@ export function StatsBody({
 }
 
 /**
- * The player's own scores and streaks, per game — built from this device's
- * saves (src/lib/stats.ts); nothing is fetched.
+ * The player's own scores and streaks, per game (src/lib/stats.ts): the
+ * dailies saved on this device, shown at once, then joined by the player's
+ * results from every device once the worker answers (`/history`) — the days
+ * a leaderboard row's 📊 counts, plus any finished here that never reached
+ * the worker. Without the API, or when it cannot be
+ * reached, the device's days alone.
  */
-export function Stats({ players, today, username }: Props) {
+export function Stats({ players, today, username, token }: Props) {
   // Read once, on opening: nothing is played while this screen is up.
-  const [stats] = useState(() =>
-    buildStats(
-      // Signed in: a day that belongs to another account on this device is
-      // not this player's. Signed out there is no telling, so all count.
-      allDailies().filter((g) => !username || !g.owner || g.owner === username),
-      loadStats,
-      today,
-      players,
-    ),
+  const [saves] = useState(() =>
+    // Signed in: a day that belongs to another account on this device is
+    // not this player's. Signed out there is no telling, so all count.
+    allDailies().filter((g) => !username || !g.owner || g.owner === username),
+  )
+  const online = apiEnabled && !!token
+  const [remote, setRemote] = useState<{ rows: unknown; ok: boolean }>()
+  useEffect(() => {
+    if (!online) return
+    let live = true
+    fetchHistory(token).then((r) => {
+      if (live) setRemote({ rows: r.ok ? r.scores : [], ok: r.ok })
+    })
+    return () => {
+      live = false
+    }
+  }, [online, token])
+  const stats = useMemo(
+    () => buildStats(saves, loadStats, today, players, remote?.rows ?? []),
+    [saves, today, players, remote],
   )
   return (
     <section className="stats">
       <h2>Your stats</h2>
-      <p className="muted small">
-        Counted from the dailies finished on this device: history is per device;
-        streaks follow your account. Signed in, another account’s days are left
-        out.
+      <p className="muted small" role={online ? 'status' : undefined}>
+        {remote?.ok
+          ? 'Counted from your leaderboard results on every device, plus any daily finished only on this one.'
+          : remote
+            ? 'Couldn’t reach the leaderboard: these are the dailies finished on this device only.'
+            : online
+              ? 'Loading your results from every device…'
+              : 'Counted from the dailies finished on this device: history is per device; streaks follow your account.'}{' '}
+        Signed in, another account’s days are left out.
       </p>
       <StatsBody stats={stats} own />
     </section>

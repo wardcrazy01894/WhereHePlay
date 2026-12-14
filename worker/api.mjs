@@ -9,6 +9,8 @@
  *   /player    { board, date, id, token? }          → { name, streaks[],
  *              scores[] }  (the stats of a player on that board that day;
  *              `id` is their row's in /board's answer)
+ *   /history   { token }                            → { scores[] }  (the
+ *              caller's own kept results, for their stats page)
  *   /me        { token }                            → { name, username }
  *   /name      { token, name }                      → { name, username }
  *   /register  { token, username, pass }            → { name, username }
@@ -48,6 +50,7 @@ import {
   updateStreak,
   readBoard,
   readPlayer,
+  readHistory,
   readProgress,
   pruneIfDue,
   allowedOrigins,
@@ -163,6 +166,15 @@ export default {
           })
           if (!player) return reply({ error: 'not found' }, 404)
           return reply({ ok: true, ...player })
+        }
+        case '/history': {
+          if (!isValidToken(body.token))
+            return reply({ error: 'invalid token' }, 400)
+          const me = await playerForToken(db, body.token)
+          return reply({
+            ok: true,
+            scores: await readHistory(db, me?.id ?? null),
+          })
         }
         case '/me': {
           if (!isValidToken(body.token))
