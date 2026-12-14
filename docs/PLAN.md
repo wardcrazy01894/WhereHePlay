@@ -99,9 +99,13 @@ stats" screen, opened from the home screen or the profile dialog. It is
 counted from the dailies finished **on this device** (`allDailies` reads
 every `daily:<board>:<date>` save) plus the stored streaks, so history is per
 device while a streak follows the account; nothing is fetched. Signed in, a
-day whose `owner` is another account is left out. It shows:
+day whose `owner` is another account is left out. It shows, scores first
+(all games, then each game's card, then who you know, then recent games):
 
 - all games: days played, dailies finished, total points, perfect games;
+- a card per game: days played, average, best, streak, best streak, how the
+  questions were answered (the five squares), the last 30 days as bars, and
+  its Sicko Mode / beginner daily as rows that open the same charts;
 - **who you know** — the average points a player was worth (out of 100), how
   many there were and the share named at all, split by
   **power conferences vs everyone else**, NFL vs NBA, era of the final
@@ -111,9 +115,6 @@ day whose `owner` is another account is left out. It shows:
   (`Player.c`). The players come from the save's own lineup; one no longer
   in the dataset is left out of the splits. There is **no split by tier** —
   the tier stays internal (above);
-- a card per game: days played, average, best, streak, best streak, how the
-  questions were answered (the five squares), the last 30 days as bars, and
-  its Sicko Mode / beginner daily as rows that open the same charts;
 - the ten most recent dailies: day, game, squares, score.
 
 The same numbers for **another player** open from the 📊 on their

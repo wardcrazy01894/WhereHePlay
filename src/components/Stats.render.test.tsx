@@ -150,6 +150,15 @@ describe('Stats', () => {
     expect(who.textContent).not.toMatch(/easy|medium|hard|tier/i)
   })
 
+  it('the scores come first: all games, each game, then who you know, then recent games', () => {
+    saveDaily(game('mixed', TODAY, '43210'))
+    saveDaily(game('nfl', TODAY, '44444'))
+    render(<Stats players={PLAYERS} today={TODAY} />)
+    expect(
+      screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent),
+    ).toEqual(['All games', 'Grab Bag', 'NFL', 'Who you know', 'Recent games'])
+  })
+
   it('a league nobody asked about shows dashes, not zeros', () => {
     const nflOnly = PLAYERS.filter((p) => p.l === 'nfl')
     const five = [...nflOnly, ...nflOnly].slice(0, 5)
