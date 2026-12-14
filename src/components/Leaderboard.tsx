@@ -118,7 +118,7 @@ export function Leaderboard({
         <>
           <ol className="board-rows">
             {board.entries.map((e, i) => (
-              <li key={i} className={e.you ? 'you' : undefined}>
+              <li key={e.id ?? i} className={e.you ? 'you' : undefined}>
                 <span className="rank">{rankOf(e.score)}</span>
                 <span className="who">
                   {e.name}
@@ -162,6 +162,7 @@ export function Leaderboard({
       {stats && (
         <PlayerStats
           {...stats}
+          token={token}
           players={players}
           onClose={() => setStats(undefined)}
         />

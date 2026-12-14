@@ -275,7 +275,7 @@ function Splits({ stats, own }: { stats: PlayerStats; own: boolean }) {
       <h3>Who {own ? 'you' : 'they'} know</h3>
       <p className="muted small">
         Average points a player, out of 100, over {num(splits.players)} players
-        {own ? '' : ' (today’s are left out until the day is over)'}.
+        {own ? '' : ' (the last two days’ are left out)'}.
       </p>
       <SplitTable
         caption="Power conferences vs everyone else"

@@ -6,7 +6,7 @@
  * Routes (all POST, JSON in/out; a token never travels in a URL):
  *   /score     { token, board, date, score, marks } → { rank, total, streak }
  *   /board     { board, date, token? }              → { total, entries[] }
- *   /player    { board, date, id }                  → { name, streaks[],
+ *   /player    { board, date, id, token? }          → { name, streaks[],
  *              scores[] }  (the stats of a player on that board that day;
  *              `id` is their row's in /board's answer)
  *   /me        { token }                            → { name, username }
@@ -156,8 +156,11 @@ export default {
         case '/player': {
           const v = validatePlayerQuery(body)
           if (!v.ok) return bad(v)
-          const { board, date, id } = v.value
-          const player = await readPlayer(db, board, date, id)
+          const { board, date, id, token } = v.value
+          const me = token ? await playerForToken(db, token) : null
+          const player = await readPlayer(db, board, date, id, {
+            callerId: me?.id ?? null,
+          })
           if (!player) return reply({ error: 'not found' }, 404)
           return reply({ ok: true, ...player })
         }

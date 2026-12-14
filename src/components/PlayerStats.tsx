@@ -13,6 +13,8 @@ interface Props {
   name: string
   /** The viewer's real local day: it ends the 30-day strips. */
   today: string
+  /** The viewer's token: their own row opens even outside the board's top. */
+  token?: string
   /** The dataset, for the splits; without it they are left out. */
   players?: Player[] | null
   onClose: () => void
@@ -23,7 +25,7 @@ interface Props {
  * the player themselves, counted from the results the worker keeps of them
  * (`/player`, `serverStats`) — every device they played on, as far back as
  * results are kept. Nothing here names an answer of a day still in play:
- * the splits leave today's players out.
+ * the splits leave the last two days' players out.
  */
 export function PlayerStats({
   board,
@@ -31,13 +33,14 @@ export function PlayerStats({
   id,
   name,
   today,
+  token,
   players = null,
   onClose,
 }: Props) {
   const [loaded, setLoaded] = useState<{ stats: Numbers | null }>()
   useEffect(() => {
     let live = true
-    fetchPlayer(board, dateKey, id).then((r) => {
+    fetchPlayer(board, dateKey, id, token).then((r) => {
       if (live)
         setLoaded({
           stats: r.ok ? serverStats(r.streaks, r.scores, today, players) : null,
@@ -46,7 +49,7 @@ export function PlayerStats({
     return () => {
       live = false
     }
-  }, [board, dateKey, id, today, players])
+  }, [board, dateKey, id, today, token, players])
 
   // Focus goes into the dialog — the box itself, at its top, not the Close
   // button a long way down it — so Escape closes it and a screen reader

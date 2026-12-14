@@ -343,20 +343,22 @@ describe('serverStats (another player, from the worker’s rows)', () => {
     expect(s.summary.dailies).toBe(0)
   })
 
-  it('the splits come from the lineup that day had — but never a day still in play', () => {
-    const day = '2026-12-13'
+  it('the splits come from the lineup that day had — but never a day that may still be in play somewhere', () => {
+    const day = '2026-12-12'
     const s = serverStats(
       [],
       [
         { board: 'nfl', date: day, marks: '43210' },
-        // Today's players are someone's answers until the day is over.
+        // Today's players are someone's answers until the day is over —
+        // and the viewer's yesterday is still today further west.
         { board: 'nfl', date: TODAY, marks: '44444' },
+        { board: 'nfl', date: addDays(TODAY, -1), marks: '44444' },
         { board: 'nfl', date: addDays(TODAY, 1), marks: '44444' },
       ],
       TODAY,
       players,
     )
-    expect(s.summary.dailies).toBe(3)
+    expect(s.summary.dailies).toBe(4)
     expect(s.splits.players).toBe(5)
     const lineup = dailyLineup(players, 'nfl', day)
     const points = [100, 75, 50, 25, 0]
@@ -380,7 +382,7 @@ describe('serverStats (another player, from the worker’s rows)', () => {
     expect(s.splits.players).toBe(0)
     const bare = serverStats(
       [],
-      [{ board: 'nfl', date: '2026-12-13', marks: '44444' }],
+      [{ board: 'nfl', date: '2026-12-12', marks: '44444' }],
       TODAY,
       null,
     )
@@ -390,7 +392,7 @@ describe('serverStats (another player, from the worker’s rows)', () => {
     expect(
       serverStats(
         [],
-        [{ board: 'nfl', date: '2026-12-13', marks: '44444' }],
+        [{ board: 'nfl', date: '2026-12-12', marks: '44444' }],
         TODAY,
         FIVE.slice(0, 2),
       ).splits.players,

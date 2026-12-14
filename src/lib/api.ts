@@ -77,13 +77,21 @@ export function fetchBoard(board: BoardId, date: string, token?: string) {
  * The stats of a player on a board: `id` is their row's in that board's
  * answer for that day. Their streaks and results are the worker's word —
  * `serverStats` (src/lib/stats.ts) reads them. A worker that predates the
- * route answers 404, like a row that is not on that board.
+ * route answers 404, like a row the board does not show this caller (its
+ * top rows, and the caller's own — hence the token, in the body like
+ * /board's).
  */
-export function fetchPlayer(board: BoardId, date: string, id: number) {
+export function fetchPlayer(
+  board: BoardId,
+  date: string,
+  id: number,
+  token?: string,
+) {
   return post<{ name: string; streaks: unknown; scores: unknown }>('/player', {
     board,
     date,
     id,
+    token,
   })
 }
 

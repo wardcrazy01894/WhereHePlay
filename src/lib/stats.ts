@@ -268,8 +268,9 @@ function dayOf(g: unknown, byId: ReadonlyMap<string, Player>): Day | null {
 /**
  * The lineup a worker row was played on, drawn again — or UNKNOWN when it
  * cannot or must not be:
- *  - a day that is not over for the viewer (`today` on): its players are
- *    answers someone may still be asked for. This also bounds the walk
+ *  - a day that may not be over everywhere: the viewer's today, and their
+ *    yesterday too (a viewer in Sydney is a day ahead of one in Los Angeles,
+ *    who may still be asked for those players). This also bounds the walk
  *    `dailyLineup` makes from puzzle #1, which a far-future date would run
  *    away with;
  *  - a day before puzzle #1, or a second daily on the wrong side of the swap
@@ -282,7 +283,8 @@ function drawn(
   dateKey: string,
   today: string,
 ): Lineup {
-  if (!players || dateKey < EPOCH_DATE_KEY || dateKey >= today) return UNKNOWN
+  if (!players || dateKey < EPOCH_DATE_KEY || dateKey >= addDays(today, -1))
+    return UNKNOWN
   if (variant !== 'standard' && variant !== secondVariant(dateKey))
     return UNKNOWN
   try {
@@ -537,7 +539,7 @@ const isCount = (n: unknown): n is number =>
  * way this device's own saves are. Both lists are the worker's word, not
  * ours: anything that does not read as a streak or a result is skipped.
  * `today` is the VIEWER's local day: it ends the strip, decides whether a
- * streak is still alive, and keeps a day still in play out of the splits.
+ * streak is still alive, and keeps the days still in play out of the splits.
  * `players` is the dataset (the very array the app holds, so the lineups
  * already drawn are reused); without it there are no splits.
  */

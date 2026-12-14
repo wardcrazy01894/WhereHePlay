@@ -120,9 +120,13 @@ The same numbers for **another player** open from the 📊 on their
 leaderboard row (`PlayerStats.tsx`), counted by `serverStats` from what the
 worker keeps of them (`/player`, below): every device they played on, as far
 back as results are kept. A worker row has no lineup, so it is drawn again
-(`dailyLineup`, a pure function of dataset, game and day) — but never for a
-day that is not over for the viewer: today's players are answers someone may
-still be asked for, so their splits wait until tomorrow.
+(`dailyLineup`, a pure function of dataset, game and day) — but never for
+the viewer's today or yesterday: those players are answers someone may still
+be asked for (a viewer in Sydney is a day ahead of one in Los Angeles), so
+their splits wait. Being drawn again from today's dataset, another player's
+splits follow a later correction to a player's conference or year, and lose
+a player since removed; your own use the lineup saved with each game, so the
+two views can differ slightly.
 
 **Share card:** `WhereHePlay #N · NFL (headshot)` — or `(in action)`, and
 `NFL Sicko Mode` for Sicko Mode — five squares (🟩 photo, 🟨 name,
@@ -327,10 +331,12 @@ stats.
 
 **Player stats** (`/player`): `{board, date, id}` → the display name, every
 streak and the results still kept (board, day, marks — at most 2,500, newest
-first) of the player with that row on that board that day; 404 for anyone
-not listed there, so an id opens nothing unless its player is already on a
-board the caller can see. No token is involved: these are the numbers the
-boards already show, added up by the client (§Modes and storage — Stats).
+first) of the player with that row on that board that day. Ids are small and
+sequential, so the route answers only for a row `/board` shows that caller —
+in that board's top 50 that day, or the caller's own (the optional `token`)
+— and 404s for everyone else: walking the ids opens nobody the boards do
+not already list. These are the numbers the boards already show, added up
+by the client (§Modes and storage — Stats).
 Read through the `scores_player` index (migration 0002). A worker that
 predates the route answers 404 and sends no `id`: the 📊 is simply not
 shown.

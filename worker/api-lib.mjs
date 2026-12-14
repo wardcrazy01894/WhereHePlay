@@ -148,7 +148,9 @@ export function validatePlayerQuery(body) {
   if (!isValidDateKey(date)) return fail(400, 'invalid date')
   const id = body?.id
   if (!Number.isSafeInteger(id) || id < 1) return fail(400, 'invalid player')
-  return { ok: true, value: { board, date, id } }
+  // The caller's own token, if any: it opens their own row outside the top.
+  const token = isValidToken(body?.token) ? body.token : null
+  return { ok: true, value: { board, date, id, token } }
 }
 
 /**
@@ -634,10 +636,12 @@ export async function readBoard(db, board, date, playerId = null) {
  * newest first and at most `limit`. The client counts them (`serverStats` in
  * src/lib/stats.ts).
  *
- * Asked for by a row of a board — `id` is that row's — and null unless that
- * player has a result on that board that day: what is served is about
- * someone already listed there, and the ids of players who are on no board
- * open nothing. Never a username or a token.
+ * Asked for by a row of a board — `id` is that row's — and null unless
+ * `/board` shows that row to this caller: it is in that board's top `top`
+ * that day (the same order: score, then who finished first), or it is the
+ * caller's own (`callerId`). Ids are small and sequential, so without this
+ * anyone could walk them and read the history of players no board lists.
+ * Never a username or a token.
  *
  * Reads the player's rows through the (player_id, date) index of migration
  * 0002; without it the answer is the same, read by walking the table.
@@ -647,16 +651,29 @@ export async function readPlayer(
   board,
   date,
   id,
-  limit = PLAYER_SCORES_LIMIT,
+  { callerId = null, limit = PLAYER_SCORES_LIMIT, top = TOP_LIMIT } = {},
 ) {
   const listed = await db
     .prepare(
-      `SELECT p.name AS name FROM scores s JOIN players p ON p.id = s.player_id
+      `SELECT p.name AS name, s.score AS score, s.created_at AS at
+       FROM scores s JOIN players p ON p.id = s.player_id
        WHERE s.board = ?1 AND s.date = ?2 AND s.player_id = ?3`,
     )
     .bind(board, date, id)
     .first()
   if (!listed) return null
+  if (id !== callerId) {
+    // How many rows readBoard orders ahead of this one.
+    const ahead = await db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM scores WHERE board = ?1 AND date = ?2 AND (
+           score > ?3 OR (score = ?3 AND (created_at < ?4 OR
+             (created_at = ?4 AND player_id < ?5))))`,
+      )
+      .bind(board, date, listed.score, listed.at, id)
+      .first()
+    if (Number(ahead.n) >= top) return null
+  }
   const streaks = db
     .prepare(
       `SELECT board, current, best, last_played_date AS last FROM streaks

@@ -89,10 +89,10 @@ describe('Leaderboard: a row opens its player’s stats', () => {
     const last = calls[calls.length - 1]
     expect(last).toEqual({
       path: '/player',
-      body: { board: 'nfl', date: DAY, id: 7 },
+      // The viewer's token rides along (in the body, like /board's): a row
+      // outside the top is on the board for its own player only.
+      body: { board: 'nfl', date: DAY, id: 7, token: TOKEN },
     })
-    // No token travels with it: these are public numbers.
-    expect(JSON.stringify(last)).not.toContain(TOKEN)
     const value = (term: string) =>
       within(nfl).getByText(term, { selector: 'dt' }).nextElementSibling
         ?.textContent

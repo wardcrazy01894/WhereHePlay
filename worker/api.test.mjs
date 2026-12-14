@@ -315,7 +315,15 @@ describe('player stats (real SQL)', () => {
 
   it('validatePlayerQuery: a board, a day and a row id', () => {
     const ok = { board: 'nfl', date: '2026-12-14', id: 7 }
-    expect(validatePlayerQuery(ok)).toEqual({ ok: true, value: ok })
+    expect(validatePlayerQuery(ok)).toEqual({
+      ok: true,
+      value: { ...ok, token: null },
+    })
+    // The caller's token is optional; a bad one is simply not theirs.
+    expect(validatePlayerQuery({ ...ok, token: tok('a') }).value.token).toBe(
+      tok('a'),
+    )
+    expect(validatePlayerQuery({ ...ok, token: 'nope' }).value.token).toBeNull()
     expect(validatePlayerQuery({ ...ok, board: 'golf' }).ok).toBe(false)
     expect(validatePlayerQuery({ ...ok, date: '2026-02-30' }).ok).toBe(false)
     for (const id of [0, -1, 1.5, '7', null, undefined, 2 ** 60])
@@ -366,8 +374,40 @@ describe('player stats (real SQL)', () => {
     const a = await play('a', 'nfl', '2026-12-12', '44444')
     await play('a', 'nfl', '2026-12-13', '44444')
     await play('a', 'nfl', '2026-12-14', '44444')
-    const got = await readPlayer(db, 'nfl', '2026-12-12', a, 2)
+    const got = await readPlayer(db, 'nfl', '2026-12-12', a, { limit: 2 })
     expect(got.scores.map((r) => r.date)).toEqual(['2026-12-14', '2026-12-13'])
+  })
+
+  it('only the rows the board shows: its top, and the caller’s own', async () => {
+    const day = '2026-12-14'
+    const at = async (t, marks, when) => {
+      const p = await ensurePlayer(db, tok(t), NOW)
+      const row = {
+        board: 'nfl',
+        date: day,
+        marks,
+        score: scoreForMarks(marks),
+      }
+      await submitAndRank(db, row, p.id, when)
+      return p.id
+    }
+    const first = await at('a', '44444', NOW)
+    const tied = await at('b', '44440', NOW + 1)
+    const later = await at('c', '44440', NOW + 2) // same score, finished later
+    const last = await at('d', '00000', NOW + 3)
+    const top = (id, n, callerId = null) =>
+      readPlayer(db, 'nfl', day, id, { top: n, callerId })
+    // A board of two rows lists a and b — the order /board uses.
+    expect(await top(first, 2)).not.toBeNull()
+    expect(await top(tied, 2)).not.toBeNull()
+    expect(await top(later, 2)).toBeNull()
+    expect(await top(last, 2)).toBeNull()
+    expect(await top(later, 3)).not.toBeNull()
+    // Outside the top, a row is on the board for its own player only.
+    expect(await top(last, 2, last)).not.toBeNull()
+    expect(await top(last, 2, first)).toBeNull()
+    // The real board is the top TOP_LIMIT.
+    expect(await readPlayer(db, 'nfl', day, last)).not.toBeNull()
   })
 
   it('the scores_player index exists (migration 0002)', async () => {
@@ -394,6 +434,10 @@ describe('worker routes', () => {
       scores: [{ board: 'nfl', date, marks: '43210' }],
       streaks: [{ board: 'nfl', current: 1, best: 1, last: date }],
     })
+    expect(
+      (await post('/player', { board: 'nfl', date, id, token: tok('a') }))
+        .status,
+    ).toBe(200)
     expect((await post('/player', { board: 'nba', date, id })).status).toBe(404)
     expect(
       (await post('/player', { board: 'nfl', date, id: 'x' })).status,
