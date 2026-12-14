@@ -316,8 +316,8 @@ function Recent({ stats }: { stats: PlayerStats }) {
 }
 
 /**
- * The numbers themselves: all games, who they know, a card per game known,
- * the recent games. `own` is the viewer's own stats (the page below);
+ * The numbers themselves, scores first: all games, a card per game known,
+ * then who they know and the recent games. `own` is the viewer's own stats (the page below);
  * without it they are another player's (PlayerStats.tsx), and the wording
  * says "they".
  */
@@ -362,10 +362,10 @@ export function StatsBody({
           </div>
         </dl>
       </section>
-      <Splits stats={stats} own={own} />
       {cards.map((g) => (
         <GameCard key={g.mode} game={g} own={own} />
       ))}
+      <Splits stats={stats} own={own} />
       <Recent stats={stats} />
       {unplayed.length > 0 && (
         <p className="muted small">

@@ -99,7 +99,8 @@ stats" screen, opened from the home screen or the profile dialog. It is
 counted from the dailies finished **on this device** (`allDailies` reads
 every `daily:<board>:<date>` save) plus the stored streaks, so history is per
 device while a streak follows the account; nothing is fetched. Signed in, a
-day whose `owner` is another account is left out. It shows:
+day whose `owner` is another account is left out. It shows, scores first
+(all games, then each game's card, then who you know, then recent games):
 
 - all games: days played, dailies finished, total points, perfect games;
 - **who you know** — the average points a player was worth (out of 100), how
