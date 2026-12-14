@@ -387,8 +387,9 @@ export function StatsBody({
 /**
  * The player's own scores and streaks, per game (src/lib/stats.ts): the
  * dailies saved on this device, shown at once, then joined by the player's
- * results from every device once the worker answers (`/history`) — the same
- * days a leaderboard row's 📊 counts. Without the API, or when it cannot be
+ * results from every device once the worker answers (`/history`) — the days
+ * a leaderboard row's 📊 counts, plus any finished here that never reached
+ * the worker. Without the API, or when it cannot be
  * reached, the device's days alone.
  */
 export function Stats({ players, today, username, token }: Props) {
@@ -422,7 +423,9 @@ export function Stats({ players, today, username, token }: Props) {
           ? 'Counted from your leaderboard results on every device, plus any daily finished only on this one.'
           : remote
             ? 'Couldn’t reach the leaderboard: these are the dailies finished on this device only.'
-            : 'Counted from the dailies finished on this device: history is per device; streaks follow your account.'}{' '}
+            : online
+              ? 'Loading your results from every device…'
+              : 'Counted from the dailies finished on this device: history is per device; streaks follow your account.'}{' '}
         Signed in, another account’s days are left out.
       </p>
       <StatsBody stats={stats} own />

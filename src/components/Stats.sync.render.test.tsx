@@ -75,7 +75,10 @@ const card = (name: string) =>
 describe('Stats: the account’s results from every device', () => {
   it('adds the days the worker has that this device does not — the same days a leaderboard row’s 📊 shows', async () => {
     render(<Stats players={players} today={TODAY} token={TOKEN} />)
-    // At once, from this device alone…
+    // At once, from this device alone, saying more is on its way…
+    expect(
+      screen.getByText(/Loading your results from every device/),
+    ).toBeTruthy()
     expect(value(card('NFL'), 'Days played')).toBe('1')
     // …then with the Grab Bag days played elsewhere.
     const mixed = (

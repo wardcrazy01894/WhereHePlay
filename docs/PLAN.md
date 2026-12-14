@@ -99,8 +99,11 @@ stats" screen, opened from the home screen or the profile dialog. It is
 counted from the dailies finished on this device (`allDailies` reads every
 `daily:<board>:<date>` save), shown at once, **plus the player's own results
 on every device** as the worker keeps them (`/history`, below) and the stored
-streaks — so it shows the same days as the 📊 on the player's own
-leaderboard row. A day saved here stands as saved (it knows its lineup); a
+streaks — so it counts the days the 📊 on the player's own leaderboard row
+does. Three differences from that dialog remain, by design: a daily
+finished here that never reached the worker (offline) is counted here only;
+the splits here include today's and yesterday's players, which the dialog
+leaves out; and the streak here is never less than the device's stored one. A day saved here stands as saved (it knows its lineup); a
 day known only to the worker has its lineup drawn again. Without the API, or
 when it cannot be reached, the device's days alone are shown and the page
 says so. Signed in, a day whose `owner` is another account is left out. It shows, scores first
