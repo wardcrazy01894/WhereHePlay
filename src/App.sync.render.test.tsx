@@ -149,8 +149,39 @@ describe('cross-device sync', () => {
       date: today,
       score: 0,
       marks: '00000',
+      // Played here, so what was guessed on the way goes with it.
+      guesses: savedLineup().map((k) => ({ k, s: [] })),
     })
     expect(await screen.findByText('🔥 6-day streak')).toBeTruthy()
+  })
+
+  /** The lineup today's NFL daily was saved with on this device. */
+  const savedLineup = (): string[] =>
+    JSON.parse(localStorage.getItem(`whp:v2:daily:nfl:${today}`)!).lineup
+
+  it('a finished daily is sent with what was guessed on the way', async () => {
+    me = { name: 'Al', username: 'al', scores: [], streaks: [] }
+    render(<App />)
+    await screen.findByRole('heading', { name: 'NFL' })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Play daily' })[1])
+    // A hint, then a pass, on the first; a straight pass on the rest.
+    fireEvent.click(screen.getByRole('button', { name: /Show his name/ }))
+    for (let i = 0; i < 5; i++) {
+      fireEvent.click(screen.getByRole('button', { name: 'I don’t know' }))
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: i < 4 ? 'Next player' : 'See results',
+        }),
+      )
+    }
+    await vi.waitFor(() =>
+      expect(posted.some((p) => p.path === '/score')).toBe(true),
+    )
+    const lineup = savedLineup()
+    expect(lineup).toHaveLength(5)
+    expect(posted.find((p) => p.path === '/score')!.body.guesses).toEqual(
+      lineup.map((k, i) => ({ k, s: i === 0 ? [null] : [] })),
+    )
   })
 
   /** Finish today's NFL daily with five "I don't know"s. */

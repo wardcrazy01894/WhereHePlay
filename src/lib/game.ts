@@ -24,6 +24,10 @@ export interface QuestionState {
   stage: Stage
   /** School ids guessed wrong so far, in order. */
   wrong: string[]
+  /** The stage each wrong guess was made at, alongside `wrong` — what tells
+   *  a wrong guess from a hint taken on the way (`steps`). Absent until the
+   *  first wrong guess, and from a save that predates it. */
+  wrongAt?: Stage[]
   done: boolean
   correct: boolean
   gaveUp: boolean
@@ -55,8 +59,9 @@ export function guess(
   if (isCorrect(player, schoolId))
     return { ...q, done: true, correct: true, points: STAGE_POINTS[q.stage] }
   const wrong = [...q.wrong, schoolId]
-  if (q.stage === LAST_STAGE) return { ...q, wrong, done: true }
-  return { ...q, wrong, stage: (q.stage + 1) as Stage }
+  const wrongAt = [...(q.wrongAt ?? []), q.stage]
+  if (q.stage === LAST_STAGE) return { ...q, wrong, wrongAt, done: true }
+  return { ...q, wrong, wrongAt, stage: (q.stage + 1) as Stage }
 }
 
 /** Ask for the next hint without guessing. No-op at the last stage. */
@@ -69,6 +74,44 @@ export function takeHint(q: QuestionState): QuestionState {
 export function giveUp(q: QuestionState): QuestionState {
   if (q.done) return q
   return { ...q, done: true, gaveUp: true }
+}
+
+/**
+ * What happened on the way to a finished question's end, in order: the
+ * school id of each wrong guess, and `null` for a hint taken without
+ * guessing — what a leaderboard row shows of another player's day
+ * (src/lib/guesses.ts). A wrong multiple-choice pick, which ends the
+ * question, is the last step.
+ *
+ * Null for a question still open, and for one whose steps cannot be placed:
+ * a save from before `wrongAt` was kept says which schools were guessed but
+ * not when, so it is only read when it can have gone one way (every stage
+ * climbed was a wrong guess, or none was). A save is read back unchecked
+ * (src/lib/storage.ts), so stages that do not fit are not believed either.
+ */
+export function steps(q: QuestionState): (string | null)[] | null {
+  if (!q.done || !Array.isArray(q.wrong)) return null
+  // Missed at multiple choice: the last wrong guess is the tap that ended it.
+  const missedTap = !q.correct && !q.gaveUp
+  if (missedTap && (q.stage !== LAST_STAGE || q.wrong.length === 0)) return null
+  const typed = missedTap ? q.wrong.slice(0, -1) : q.wrong
+  let at: number[] | null = null
+  if (Array.isArray(q.wrongAt) && q.wrongAt.length === q.wrong.length) {
+    at = q.wrongAt.slice(0, typed.length)
+    const climbing = at.every(
+      (s, i) => Number.isInteger(s) && s > (i ? at![i - 1] : -1) && s < q.stage,
+    )
+    if (!climbing) return null
+  } else if (typed.length === q.stage) at = typed.map((_, i) => i)
+  else if (typed.length === 0) at = []
+  if (!at) return null
+  const out: (string | null)[] = []
+  for (let s = 0; s < q.stage; s++) {
+    const i = at.indexOf(s)
+    out.push(i === -1 ? null : typed[i])
+  }
+  if (missedTap) out.push(q.wrong[q.wrong.length - 1])
+  return out
 }
 
 /**

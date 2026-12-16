@@ -1,12 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import type { Player } from '../types'
 import {
+  type Stage,
   STAGE_POINTS,
   choices,
   giveUp,
   guess,
   mark,
   newQuestion,
+  steps,
   takeHint,
   totalPoints,
 } from './game'
@@ -92,5 +94,66 @@ describe('choices', () => {
     for (let i = 0; i < 40; i++)
       slots.add(choices({ ...player, id: `p${i}` }).indexOf('auburn'))
     expect(slots.size).toBeGreaterThan(2)
+  })
+})
+
+describe('steps: what happened on the way, in order', () => {
+  const wrong = (q: ReturnType<typeof newQuestion>, id: string) =>
+    guess(q, player, id)
+  const right = (q: ReturnType<typeof newQuestion>) =>
+    guess(q, player, 'auburn')
+
+  it('a wrong guess remembers the stage it was made at', () => {
+    expect(wrong(takeHint(newQuestion()), 'alabama').wrongAt).toEqual([1])
+    expect(right(newQuestion()).wrongAt).toBeUndefined()
+  })
+  it('is each wrong guess and each hint taken, as they came', () => {
+    expect(steps(right(newQuestion()))).toEqual([])
+    expect(steps(right(wrong(newQuestion(), 'alabama')))).toEqual(['alabama'])
+    expect(steps(right(wrong(takeHint(newQuestion()), 'alabama')))).toEqual([
+      null,
+      'alabama',
+    ])
+    expect(steps(right(takeHint(wrong(newQuestion(), 'alabama'))))).toEqual([
+      'alabama',
+      null,
+    ])
+    expect(steps(giveUp(takeHint(newQuestion())))).toEqual([null])
+  })
+  it('a missed multiple choice ends with the wrong tap', () => {
+    const typed = wrong(wrong(wrong(newQuestion(), 'a'), 'b'), 'c')
+    expect(steps(wrong(typed, 'd'))).toEqual(['a', 'b', 'c', 'd'])
+    const hinted = takeHint(takeHint(takeHint(newQuestion())))
+    expect(steps(wrong(hinted, 'd'))).toEqual([null, null, null, 'd'])
+  })
+  it('nothing for a question still open', () => {
+    expect(steps(newQuestion())).toBeNull()
+    expect(steps(wrong(newQuestion(), 'alabama'))).toBeNull()
+  })
+  it('a save from before stages were kept: only when it can have gone one way', () => {
+    const old = (q: ReturnType<typeof newQuestion>) => {
+      const { wrongAt: _, ...rest } = q
+      return rest
+    }
+    // Every stage climbed was a wrong guess, or none was.
+    expect(steps(old(right(wrong(wrong(newQuestion(), 'a'), 'b'))))).toEqual([
+      'a',
+      'b',
+    ])
+    expect(steps(old(right(takeHint(takeHint(newQuestion())))))).toEqual([
+      null,
+      null,
+    ])
+    expect(
+      steps(old(wrong(wrong(wrong(wrong(newQuestion(), 'a'), 'b'), 'c'), 'd'))),
+    ).toEqual(['a', 'b', 'c', 'd'])
+    // One hint and one wrong guess: which came first is not known.
+    expect(steps(old(right(wrong(takeHint(newQuestion()), 'a'))))).toBeNull()
+  })
+  it('stages that cannot be right are not believed', () => {
+    const q = right(wrong(takeHint(newQuestion()), 'a'))
+    expect(steps({ ...q, wrongAt: [5 as Stage] })).toBeNull()
+    expect(steps({ ...q, wrongAt: [0, 1] })).toBeNull()
+    expect(steps({ ...q, wrong: 'a' as unknown as string[] })).toBeNull()
   })
 })

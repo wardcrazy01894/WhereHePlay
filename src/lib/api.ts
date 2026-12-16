@@ -4,6 +4,7 @@
  * so the game is fully playable when the API is unset, down or blocked.
  */
 import type { BoardId } from '../types'
+import type { Guesses } from './guesses'
 
 export const API_BASE = (import.meta.env.VITE_API_ENDPOINT ?? '').replace(
   /\/+$/,
@@ -50,6 +51,8 @@ export function submitScore(b: {
   date: string
   score: number
   marks: string
+  /** What was guessed on the way (src/lib/guesses.ts), when it is known. */
+  guesses?: Guesses
 }) {
   return post<Standing>('/score', b)
 }
@@ -63,10 +66,17 @@ export interface BoardEntry {
   /** The row's id: what this player's stats are asked for with
    *  (`fetchPlayer`). Absent from a worker that predates them. */
   id?: number
+  /** This player's guesses, where the worker has them and lets the caller
+   *  see them. Untrusted: `readGuesses` (src/lib/guesses.ts) reads it. */
+  guesses?: unknown
 }
 export interface Board {
   total: number
   entries: BoardEntry[]
+  /** The guesses are kept back: they name the day's players, so they are
+   *  only for someone with a result on this board that day (or once it is
+   *  over everywhere). Absent from a worker that predates guesses. */
+  locked?: boolean
 }
 export function fetchBoard(board: BoardId, date: string, token?: string) {
   // The token rides in a POST body, never a URL (URLs end up in logs).

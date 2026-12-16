@@ -12,6 +12,7 @@ import type { BoardId, Mode, Player, Variant } from '../types'
 import { MODES, boardId, parseBoardId, secondVariant } from '../types'
 import type { Me, ServerScore, ServerStreak } from './api'
 import { submitScore } from './api'
+import { guessesOf } from './guesses'
 import {
   QUESTIONS_PER_DAY,
   addDays,
@@ -248,6 +249,8 @@ export async function syncProgress(
       date: game.dateKey,
       score: totalPoints(game.questions),
       marks: marks(game.questions),
+      // Played here, so its guesses are known (a synced day is never unsent).
+      guesses: guessesOf(game) ?? undefined,
     })
     if (!r.ok) {
       // A 4xx is the server saying no (e.g. the day is outside its window):

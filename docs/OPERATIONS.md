@@ -72,6 +72,17 @@ Player stats (the 📊 on a leaderboard row) are the `/player` route plus the
 index `/player` reads through (`npm run worker:migrate`); it is an index
 only, so the route also works — by walking the table — before it is applied.
 
+Guesses on the leaderboard (a name opens what that player guessed) need
+migration `0003_guesses.sql` — a new `scores.guesses` column — and this one
+is **not** optional: the worker's `/board` and `/login` read and copy that
+column, so **run `npm run worker:migrate` first, then `npm run
+worker:deploy`**. Deploying the code without the column breaks every
+leaderboard. The other order is safe: the old worker ignores the column.
+Until the worker is redeployed the site sends guesses the old worker
+ignores, and names on the board stay plain text. Results from before the
+deploy gain their guesses when the device that played them next opens that
+day's results (inside the submission window).
+
 A new leaderboard board (e.g. the `-sicko` boards) is a worker code
 change: until `npm run worker:deploy` is run, the deployed worker answers
 `unknown board`, and that daily plays normally but shows "The leaderboard is
