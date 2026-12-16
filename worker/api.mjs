@@ -4,8 +4,13 @@
  * entry exports only `default` (the Workers runtime rejects other exports).
  *
  * Routes (all POST, JSON in/out; a token never travels in a URL):
- *   /score     { token, board, date, score, marks } → { rank, total, streak }
- *   /board     { board, date, token? }              → { total, entries[] }
+ *   /score     { token, board, date, score, marks, guesses? } → { rank,
+ *              total, streak }  (guesses: what was guessed on the way, kept
+ *              beside the result when well-formed, dropped otherwise)
+ *   /board     { board, date, token? }              → { total, entries[],
+ *              locked? }  (an entry carries its player's guesses only for a
+ *              caller with a result on that board that day, or once the day
+ *              is over everywhere; otherwise `locked: true`)
  *   /player    { board, date, id, token? }          → { name, streaks[],
  *              scores[] }  (the stats of a player on that board that day;
  *              `id` is their row's in /board's answer)
@@ -153,6 +158,7 @@ export default {
             v.value.board,
             v.value.date,
             me?.id ?? null,
+            now,
           )
           return reply({ ok: true, ...board })
         }

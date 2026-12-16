@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import type { BoardId, Mode, Player, Variant } from '../types'
+import { useEffect, useId, useMemo, useState } from 'react'
+import type { BoardId, Mode, Player, School, Variant } from '../types'
 import {
   MODES,
   MODE_LABEL,
@@ -10,6 +10,7 @@ import {
 } from '../types'
 import { type Board, fetchBoard } from '../lib/api'
 import { getDateKey } from '../lib/daily'
+import { type Played, readGuesses } from '../lib/guesses'
 import { squares } from '../lib/share'
 import { PlayerStats } from './PlayerStats'
 
@@ -22,13 +23,18 @@ interface Props {
   refreshKey?: number
   /** Given on the standalone screen: shows the mode and variant tabs. */
   onModeChange?: (m: Mode, v: Variant) => void
-  /** The dataset, for the splits of a player's stats (a row's 📊). */
+  /** The dataset, for the splits of a player's stats (a row's 📊) and to
+   *  name the players behind a row's guesses. */
   players?: Player[] | null
+  /** The schools, to name a row's wrong guesses. Without both (still
+   *  loading) the rows are names only. */
+  schools?: School[] | null
   /** The viewer's real local day, for a player's stats (default: now's). */
   today?: string
 }
 
-/** The day's board for a mode: rank, name, squares, score, streak — and a
+/** The day's board for a mode: rank, name (which opens that player's
+ *  guesses, where the worker sent them), squares, score, streak — and a
  *  button that opens that player's stats. */
 export function Leaderboard({
   mode,
@@ -38,27 +44,59 @@ export function Leaderboard({
   refreshKey,
   onModeChange,
   players,
+  schools,
   today,
 }: Props) {
-  const [board, setBoard] = useState<Board | null>(null)
-  const [error, setError] = useState('')
+  // What was fetched, and for which board and day: rows are only ever shown
+  // (and a row's guesses only ever open) under the heading they belong to.
+  const [loaded, setLoaded] = useState<{
+    key: string
+    board: Board | null
+    error: string
+  }>()
+  const key = `${boardId(mode, variant)}|${dateKey}`
+  const board = loaded?.key === key ? loaded.board : null
+  const error = loaded?.key === key ? loaded.error : ''
 
   useEffect(() => {
     let live = true
     fetchBoard(boardId(mode, variant), dateKey, token).then((r) => {
       if (!live) return
-      if (r.ok) {
-        setBoard({ total: r.total, entries: r.entries })
-        setError('')
-      } else {
-        setBoard(null)
-        setError('The leaderboard is unavailable right now.')
-      }
+      setLoaded(
+        r.ok
+          ? {
+              key,
+              board: { total: r.total, entries: r.entries, locked: r.locked },
+              error: '',
+            }
+          : {
+              key,
+              board: null,
+              error: 'The leaderboard is unavailable right now.',
+            },
+      )
     })
     return () => {
       live = false
     }
-  }, [mode, variant, dateKey, token, refreshKey])
+  }, [mode, variant, dateKey, key, token, refreshKey])
+
+  // The row whose guesses are open, and on which board: one at a time, and
+  // never carried over to the next board's rows.
+  const [opened, setOpened] = useState<{ key: string; row: number }>()
+  const openRow = opened?.key === key ? opened.row : -1
+  const guessesId = useId()
+  // What names the players and schools behind a row's guesses.
+  const names = useMemo(
+    () =>
+      players && schools
+        ? {
+            players: new Map(players.map((p) => [p.id, p.n])),
+            schools: new Map(schools.map((s) => [s.id, s.name])),
+          }
+        : null,
+    [players, schools],
+  )
 
   // The row whose player's stats are open, over the page: the board and day
   // it was on go with it, since its id is only good for those.
@@ -117,46 +155,85 @@ export function Leaderboard({
       {board && board.entries.length > 0 && (
         <>
           <ol className="board-rows">
-            {board.entries.map((e, i) => (
-              <li key={e.id ?? i} className={e.you ? 'you' : undefined}>
-                <span className="rank">{rankOf(e.score)}</span>
-                <span className="who">
-                  {e.name}
-                  {e.you && <span className="muted"> (you)</span>}
-                </span>
-                <span className="sq">{squares(e.marks)}</span>
-                <span className="pts">{e.score}</span>
-                <span className="fire">
-                  {e.streak > 1 ? `🔥${e.streak}` : ''}
-                </span>
-                {typeof e.id === 'number' ? (
-                  <button
-                    type="button"
-                    className="quiet stats-open"
-                    aria-label={`${e.name}’s stats`}
-                    title="See stats"
-                    onClick={() =>
-                      setStats({
-                        board: boardId(mode, variant),
-                        dateKey,
-                        id: e.id as number,
-                        name: e.name,
-                        // The real local day, never a practice day.
-                        today: today ?? getDateKey(),
-                      })
-                    }
-                  >
-                    📊
-                  </button>
-                ) : (
-                  <span />
-                )}
-              </li>
-            ))}
+            {board.entries.map((e, i) => {
+              // What this player guessed, when the worker sent it and the
+              // dataset is here to name the players and schools.
+              const played = names ? readGuesses(e.guesses, e.marks) : null
+              const open = !!played && i === openRow
+              const you = e.you && <span className="muted"> (you)</span>
+              return (
+                <li key={e.id ?? i} className={e.you ? 'you' : undefined}>
+                  <div className="board-row">
+                    <span className="rank">{rankOf(e.score)}</span>
+                    {played ? (
+                      <button
+                        type="button"
+                        className="who who-open"
+                        aria-expanded={open}
+                        aria-controls={open ? guessesId : undefined}
+                        title="See guesses"
+                        onClick={() =>
+                          setOpened(open ? undefined : { key, row: i })
+                        }
+                      >
+                        {e.name}
+                        {you}
+                      </button>
+                    ) : (
+                      <span className="who">
+                        {e.name}
+                        {you}
+                      </span>
+                    )}
+                    <span className="sq">{squares(e.marks)}</span>
+                    <span className="pts">{e.score}</span>
+                    <span className="fire">
+                      {e.streak > 1 ? `🔥${e.streak}` : ''}
+                    </span>
+                    {typeof e.id === 'number' ? (
+                      <button
+                        type="button"
+                        className="quiet stats-open"
+                        aria-label={`${e.name}’s stats`}
+                        title="See stats"
+                        onClick={() =>
+                          setStats({
+                            board: boardId(mode, variant),
+                            dateKey,
+                            id: e.id as number,
+                            name: e.name,
+                            // The real local day, never a practice day.
+                            today: today ?? getDateKey(),
+                          })
+                        }
+                      >
+                        📊
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                  </div>
+                  {names && played && open && (
+                    <PlayedList
+                      id={guessesId}
+                      names={names}
+                      name={e.name}
+                      marks={e.marks}
+                      played={played}
+                    />
+                  )}
+                </li>
+              )
+            })}
           </ol>
           <p className="muted small">
             {board.total} player{board.total === 1 ? '' : 's'} today
           </p>
+          {board.locked && (
+            <p className="muted small">
+              Finish this daily to see what everyone guessed.
+            </p>
+          )}
         </>
       )}
       {stats && (
@@ -168,5 +245,65 @@ export function Leaderboard({
         />
       )}
     </section>
+  )
+}
+
+/**
+ * Another player's day, under their row: each player they were asked, how it
+ * went (its square), and the wrong guesses made and hints taken on the way,
+ * in order. The worker only sends this to someone with a result on the board
+ * (or once the day is over), so an honest player is never shown who is in a
+ * daily still ahead of them.
+ */
+function PlayedList({
+  id,
+  names,
+  name,
+  marks,
+  played,
+}: {
+  id: string
+  names: { players: Map<string, string>; schools: Map<string, string> }
+  name: string
+  marks: string
+  played: Played[]
+}) {
+  return (
+    <ol id={id} className="board-guesses" aria-label={`${name}’s guesses`}>
+      {played.map((p, i) => {
+        // Their lineup is theirs (a game started before a dataset update
+        // keeps its own): a player this dataset lacks still shows the guesses.
+        const asked = names.players.get(p.key)
+        return (
+          <li key={i}>
+            <span className="played-line">
+              <span>{squares(marks[i])}</span>
+              {asked ? (
+                <span className="played-name">{asked}</span>
+              ) : (
+                <span className="played-name muted">
+                  No longer in the dataset
+                </span>
+              )}
+            </span>
+            {p.steps.length > 0 && (
+              <span className="wrong">
+                {p.steps.map((s, j) =>
+                  s === null ? (
+                    <span key={j} className="chip hint">
+                      💡 Hint taken
+                    </span>
+                  ) : (
+                    <span key={j} className="chip">
+                      ✗ {names.schools.get(s) ?? s}
+                    </span>
+                  ),
+                )}
+              </span>
+            )}
+          </li>
+        )
+      })}
+    </ol>
   )
 }

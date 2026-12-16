@@ -26,6 +26,7 @@ import {
 } from '../lib/storage'
 import { type Standing, apiEnabled, submitScore } from '../lib/api'
 import { marks, shareText, squares } from '../lib/share'
+import { guessesOf } from '../lib/guesses'
 import { QuestionCard } from './QuestionCard'
 import { Leaderboard } from './Leaderboard'
 
@@ -151,6 +152,8 @@ export function DailyGame(props: Props) {
       date: dateKey,
       score: total,
       marks: marks(game.questions),
+      // What was guessed on the way: a row on the board opens to show it.
+      guesses: guessesOf(game) ?? undefined,
     }).then((r) => {
       if (!live || !r.ok) return
       setStanding({ rank: r.rank, total: r.total, streak: r.streak })
@@ -264,6 +267,7 @@ export function DailyGame(props: Props) {
             token={identity.token}
             refreshKey={boardKey + (identity.name ? 1000 : 0)}
             players={players}
+            schools={schools}
           />
         )}
       </div>

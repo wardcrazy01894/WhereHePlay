@@ -427,6 +427,7 @@ export function App() {
             token={identity.token}
             refreshKey={identity.name.length}
             players={players}
+            schools={schools}
             onModeChange={(mode, variant) =>
               setView({ screen: 'board', mode, variant })
             }

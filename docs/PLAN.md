@@ -86,7 +86,10 @@ launch-day data, abandoned on the restart of 2026-11-11)
 (`src/lib/storage.ts`; `<board>` is the mode, `<mode>-sicko`, or
 `<mode>-beginner` for a day before the swap):
 `daily:<board>:<date>` (the game, including the lineup
-it was started on, so a dataset update can't change a game in progress),
+it was started on, so a dataset update can't change a game in progress;
+each question keeps its wrong guesses and, in `wrongAt`, the stage each was
+made at — what tells a wrong guess from a hint when the day is shown to
+others, §API "Guesses"),
 `stats:<board>` (streak, best, played, points), `free:<mode>`, `identity`
 (API token, display name, username), `photo`.
 
@@ -332,12 +335,47 @@ must be within UTC today −2…+1 (the puzzle day is the player's local day).
 One row per (board, date, player); the **first result stands**. The response
 is the rank (ties share), the field size and the updated streak.
 
+**Guesses.** A name on a leaderboard opens to show how that player's day
+went: each player they were asked with its square, and under it the wrong
+guesses they made and the hints they took, in order, as chips — `✗ <school>`
+and `💡 Hint taken` (`Leaderboard.tsx`). One row is open at a time. A
+finished daily is sent with its guesses (`guessesOf` in
+`src/lib/guesses.ts`): one `{k, s}` per question, `k` the id of the player
+asked (a lineup can differ between devices: a game started before a dataset
+update keeps its own) and `s` its steps (`steps` in `src/lib/game.ts`) — the
+school id of a wrong guess, or `null` for a hint; a wrong multiple-choice
+pick is the last step. **Ids only**: answers are picked from the school
+list, so nothing anyone typed is stored or shown. None are sent for a day
+rebuilt from another device, or for a save from before `wrongAt` whose hints
+cannot be placed (it had both a hint and a wrong guess on one question).
+The worker keeps them beside the result (`scores.guesses`, migration 0003)
+after checking the shape against the marks (`validateGuesses`: a question
+got right at stage _n_ has exactly _n_ steps, a missed one at most four;
+keys and steps must look like player and school ids; 1,500 characters of
+JSON at most); bad guesses are dropped and the score stands. They are
+written once: a result from before guesses were kept gains them when its
+device sends the same marks again (the results screen resends on every
+visit), and a row's guesses are never replaced. Signing in after playing
+carries them to the account.
+
+Guesses name the day's players, so `/board` serves them **only to a caller
+with a result of their own on that board that day**, or to anyone once the
+day is over everywhere (from the second UTC day after it — `dayIsOver`).
+Otherwise no row carries any and the answer says `locked: true`; the screen
+then shows names as before and one line, "Finish this daily to see what
+everyone guessed." A row without guesses (an older result, an older
+worker), guesses that do not read (`readGuesses`), or a dataset still
+loading leave the name plain text. A player the viewer's dataset lacks is
+listed as "No longer in the dataset", with the guesses; a school it lacks
+shows as its id. Like the scores, guesses are the client's word (anti-cheat
+is a non-goal, below).
+
 **Board** (`/board`): top 50 by score, earlier finisher first on ties, with
 name, squares, score and the player's current streak (only on the latest day
 they played; streak history is not kept); the caller's own row is appended
 if outside the top. No usernames or tokens are ever returned; a row's `id`
 is its player's row number, good for one thing: asking for that player's
-stats.
+stats. A row carries its `guesses` when the caller may see them (above).
 
 **Player stats** (`/player`): `{board, date, id}` → the display name, every
 streak and the results still kept (board, day, marks — at most 2,500, newest

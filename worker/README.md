@@ -23,18 +23,18 @@ npm run worker:dev        # http://localhost:8787
 
 All routes are `POST` with JSON:
 
-| Route       | Body                               | Returns                               |
-| ----------- | ---------------------------------- | ------------------------------------- |
-| `/score`    | `token, board, date, score, marks` | `rank, total, score, streak`          |
-| `/board`    | `board, date, token?`              | `total, entries[]`                    |
-| `/player`   | `board, date, id, token?`          | `name, streaks[], scores[]`           |
-| `/history`  | `token`                            | `scores[]` (the caller's own, all)    |
-| `/me`       | `token`                            | `name, username, streaks[], scores[]` |
-| `/name`     | `token, name`                      | `name, username`                      |
-| `/register` | `token, username, pass`            | `name, username`                      |
-| `/login`    | `username, pass, token?`           | `token, name, username`               |
-| `/logout`   | `token`                            | —                                     |
-| `/bug`      | `message, context, logs`           | `url` of the GitHub issue             |
+| Route       | Body                                         | Returns                               |
+| ----------- | -------------------------------------------- | ------------------------------------- |
+| `/score`    | `token, board, date, score, marks, guesses?` | `rank, total, score, streak`          |
+| `/board`    | `board, date, token?`                        | `total, entries[], locked?`           |
+| `/player`   | `board, date, id, token?`                    | `name, streaks[], scores[]`           |
+| `/history`  | `token`                                      | `scores[]` (the caller's own, all)    |
+| `/me`       | `token`                                      | `name, username, streaks[], scores[]` |
+| `/name`     | `token, name`                                | `name, username`                      |
+| `/register` | `token, username, pass`                      | `name, username`                      |
+| `/login`    | `username, pass, token?`                     | `token, name, username`               |
+| `/logout`   | `token`                                      | —                                     |
+| `/bug`      | `message, context, logs`                     | `url` of the GitHub issue             |
 
 `board` is one of `nfl`, `nba`, `mixed`, `nfl-beginner`, `nba-beginner`,
 `mixed-beginner`, `nfl-sicko`, `nba-sicko`, `mixed-sicko` (`BOARDS` in
@@ -46,6 +46,14 @@ with the board and day it was listed on, and returns that player's streaks
 and kept results (board, date, marks) for the stats dialog — 404 unless
 `/board` shows that row to the caller: in that board's top 50 that day, or
 the caller's own (`token`).
+
+`/score`'s optional `guesses` is what was guessed on the way: five
+`{k, s}`, `k` the id of the player asked and `s` the school id of each wrong
+guess, `null` for a hint taken. Kept beside the result when well-formed
+(`validateGuesses`), dropped silently otherwise; needs migration
+`0003_guesses.sql`. `/board` puts them on each row only for a caller with a
+result on that board that day, or for anyone once the day is over everywhere;
+otherwise it answers `locked: true` and no row has any.
 
 `pass` is the client-derived key (64 hex chars), never the password.
 
