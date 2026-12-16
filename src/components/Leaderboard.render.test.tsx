@@ -241,6 +241,20 @@ describe('Leaderboard: a name opens that player’s guesses', () => {
     expect(screen.getByRole('list', { name: 'Cy’s guesses' })).toBeTruthy()
   })
 
+  it('the open row follows its player when the board is fetched again', async () => {
+    const ada = row('Ada', { id: 1, guesses: GUESSES })
+    const cy = row('Cy', { id: 2, guesses: GUESSES })
+    serving({ entries: [ada, cy] })
+    const view = render(board())
+    fireEvent.click(await screen.findByRole('button', { name: 'Cy' }))
+    // Someone new finishes above them both: every row moves down one.
+    serving({ entries: [row('Zed', { id: 3, score: 500 }), ada, cy] })
+    view.rerender(board({ players, schools, refreshKey: 1 }))
+    expect(await screen.findByText('Zed')).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'Cy’s guesses' })).toBeTruthy()
+    expect(screen.queryByRole('list', { name: 'Ada’s guesses' })).toBeNull()
+  })
+
   it('guesses that do not read as guesses leave the name as it was', async () => {
     serving({ entries: [row('Ada', { guesses: [{ k: 'x' }] })] })
     render(board())

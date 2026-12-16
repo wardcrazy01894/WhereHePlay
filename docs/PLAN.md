@@ -367,8 +367,11 @@ everyone guessed." A row without guesses (an older result, an older
 worker), guesses that do not read (`readGuesses`), or a dataset still
 loading leave the name plain text. A player the viewer's dataset lacks is
 listed as "No longer in the dataset", with the guesses; a school it lacks
-shows as its id. Like the scores, guesses are the client's word (anti-cheat
-is a non-goal, below).
+shows as its id. The open row is its player's (the row's `id`), so it stays
+theirs when the board is fetched again and the rows have moved. Like the
+scores, guesses are the client's word, and the lock is a courtesy to honest
+players, not a control: a made-up score opens the board, and the lineup can
+be worked out from `players.json` anyway (anti-cheat is a non-goal, below).
 
 **Board** (`/board`): top 50 by score, earlier finisher first on ties, with
 name, squares, score and the player's current streak (only on the latest day

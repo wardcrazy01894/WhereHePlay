@@ -83,8 +83,13 @@ export function Leaderboard({
 
   // The row whose guesses are open, and on which board: one at a time, and
   // never carried over to the next board's rows.
-  const [opened, setOpened] = useState<{ key: string; row: number }>()
-  const openRow = opened?.key === key ? opened.row : -1
+  // The row is known by its player (`id`), so it stays theirs when the board
+  // is fetched again and the rows have moved; by its place only on a board
+  // from a worker that sends no ids.
+  const [opened, setOpened] = useState<{ key: string; row: string }>()
+  const openRow = opened?.key === key ? opened.row : ''
+  const rowKey = (e: { id?: number }, i: number) =>
+    typeof e.id === 'number' ? `p${e.id}` : `i${i}`
   const guessesId = useId()
   // What names the players and schools behind a row's guesses.
   const names = useMemo(
@@ -159,7 +164,7 @@ export function Leaderboard({
               // What this player guessed, when the worker sent it and the
               // dataset is here to name the players and schools.
               const played = names ? readGuesses(e.guesses, e.marks) : null
-              const open = !!played && i === openRow
+              const open = !!played && rowKey(e, i) === openRow
               const you = e.you && <span className="muted"> (you)</span>
               return (
                 <li key={e.id ?? i} className={e.you ? 'you' : undefined}>
@@ -173,7 +178,9 @@ export function Leaderboard({
                         aria-controls={open ? guessesId : undefined}
                         title="See guesses"
                         onClick={() =>
-                          setOpened(open ? undefined : { key, row: i })
+                          setOpened(
+                            open ? undefined : { key, row: rowKey(e, i) },
+                          )
                         }
                       >
                         {e.name}
