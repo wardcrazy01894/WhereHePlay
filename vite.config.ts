@@ -48,5 +48,11 @@ export default defineConfig({
   test: {
     // Don't collect tests from isolated subagent/reviewer worktrees.
     exclude: [...configDefaults.exclude, '**/.claude/worktrees/**'],
+    // Two minutes a test, not the default five seconds. A limit is here to
+    // stop a test that has hung, never to judge one that is slow: the
+    // year-long draw checks in src/lib/dataset.test.ts take about a second
+    // here and took more than five on a deploy runner (2026-12-22), failing
+    // a tree that had just passed its pull request.
+    testTimeout: 120_000,
   },
 })
