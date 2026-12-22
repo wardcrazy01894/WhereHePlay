@@ -54,5 +54,8 @@ export default defineConfig({
     // here and took more than five on a deploy runner (2026-12-22), failing
     // a tree that had just passed its pull request.
     testTimeout: 120_000,
+    hookTimeout: 120_000,
+    // The same rule for Testing Library's one-second waits.
+    setupFiles: ['src/test/setup.ts'],
   },
 })
