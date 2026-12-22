@@ -11,7 +11,10 @@ made.
 - Every PR runs these CI checks (required, strict, enforced for admins):
   - **build / typecheck / lint** — `npm ci`, `tsc` (app + worker), `eslint`,
     `prettier --check`, `vite build`.
-  - **test** — `vitest run` (unit, render, worker SQL, dataset guards).
+  - **test** — `vitest run` (unit, render, worker SQL, dataset guards). No
+    test may pass or fail on how long it took: a time limit is there to
+    stop a hang, and is set far above any real run (`testTimeout` in
+    `vite.config.ts`).
   - **secret scan** — gitleaks over the branch history.
 - Squash merge; branches delete on merge. Conversation resolution required.
   0 required approvals (solo repo — CI is the gate). Re-apply or audit with

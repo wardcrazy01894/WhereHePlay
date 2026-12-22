@@ -9,6 +9,11 @@ import {
 } from '@testing-library/react'
 import type { League, Player, Tier } from './types'
 import { getDateKey } from './lib/daily'
+import { WAIT_MS } from './test/setup'
+
+/** Poll until `fn` stops throwing. The limit is there to stop a hang, never
+ *  to judge a slow runner (src/test/setup.ts). */
+const until = <T,>(fn: () => T) => vi.waitFor(fn, { timeout: WAIT_MS })
 
 // The API client reads its endpoint when the module loads, so it has to be
 // set before App is imported.
@@ -140,7 +145,7 @@ describe('cross-device sync', () => {
     posted.length = 0
     render(<App />)
     await screen.findByRole('button', { name: 'Daily done · 0' })
-    await vi.waitFor(() =>
+    await until(() =>
       expect(posted.filter((p) => p.path === '/score')).toHaveLength(1),
     )
     expect(posted.find((p) => p.path === '/score')!.body).toMatchObject({
@@ -174,7 +179,7 @@ describe('cross-device sync', () => {
         }),
       )
     }
-    await vi.waitFor(() =>
+    await until(() =>
       expect(posted.some((p) => p.path === '/score')).toBe(true),
     )
     const lineup = savedLineup()
@@ -203,7 +208,7 @@ describe('cross-device sync', () => {
     const first = render(<App />)
     await screen.findByRole('heading', { name: 'NFL' })
     playNfl()
-    await vi.waitFor(() => expect(scorePosts()).toBeGreaterThan(0))
+    await until(() => expect(scorePosts()).toBeGreaterThan(0))
     first.unmount()
     // Same device, now signed in as someone else who has not played today.
     localStorage.setItem(
@@ -214,9 +219,7 @@ describe('cross-device sync', () => {
     posted.length = 0
     render(<App />)
     await screen.findByRole('heading', { name: 'NFL' })
-    await vi.waitFor(() =>
-      expect(posted.some((p) => p.path === '/me')).toBe(true),
-    )
+    await until(() => expect(posted.some((p) => p.path === '/me')).toBe(true))
     await new Promise((r) => setTimeout(r, 20))
     expect(scorePosts()).toBe(0)
   })
@@ -231,7 +234,7 @@ describe('cross-device sync', () => {
     render(<App />)
     await screen.findByRole('heading', { name: 'NFL' })
     playNfl()
-    await vi.waitFor(() => expect(scorePosts()).toBe(1))
+    await until(() => expect(scorePosts()).toBe(1))
     const key = `whp:v2:daily:nfl:${today}`
     expect(JSON.parse(localStorage.getItem(key)!).owner).toBeUndefined()
     // …then signs in as Bo without leaving the results: the day becomes Bo's.
@@ -245,16 +248,16 @@ describe('cross-device sync', () => {
       target: { value: 'correct horse' },
     })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sign in' }))
-    await vi.waitFor(() => expect(scorePosts()).toBe(2), { timeout: 5000 })
+    await until(() => expect(scorePosts()).toBe(2))
     // The sign-in hands over the device's anonymous token, so the server can
     // fold that player into the account (no "Anonymous" twin on the board).
     expect(posted.find((p) => p.path === '/login')!.body.token).toBe(TOKEN)
-    await vi.waitFor(() =>
+    await until(() =>
       expect(JSON.parse(localStorage.getItem(key)!).owner).toBe('bo'),
     )
     // Signing out (a fresh anonymous token) must not post Bo's day again.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sign out' }))
-    await vi.waitFor(() =>
+    await until(() =>
       expect(posted.some((p) => p.path === '/logout')).toBe(true),
     )
     await within(dialog).findByText('Signed out.')
@@ -273,7 +276,7 @@ describe('cross-device sync', () => {
     render(<App />)
     await screen.findByRole('heading', { name: 'NFL' })
     playNfl()
-    await vi.waitFor(() => expect(scorePosts()).toBe(1))
+    await until(() => expect(scorePosts()).toBe(1))
     const key = `whp:v2:daily:nfl:${today}`
     fireEvent.click(screen.getByRole('button', { name: /Set name/ }))
     const dialog = screen.getByRole('dialog', { name: 'Your profile' })
@@ -290,9 +293,8 @@ describe('cross-device sync', () => {
       within(dialog).getByRole('button', { name: 'Create account' }),
     )
     // Registering keeps the device's token; the day must still become reg's.
-    await vi.waitFor(
-      () => expect(JSON.parse(localStorage.getItem(key)!).owner).toBe('reg'),
-      { timeout: 5000 },
+    await until(() =>
+      expect(JSON.parse(localStorage.getItem(key)!).owner).toBe('reg'),
     )
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sign out' }))
     await within(dialog).findByText('Signed out.')
@@ -315,9 +317,9 @@ describe('cross-device sync', () => {
     posted.length = 0
     render(<App />)
     await screen.findByRole('button', { name: 'Daily done · 0' })
-    await vi.waitFor(() => expect(scorePosts()).toBe(1))
+    await until(() => expect(scorePosts()).toBe(1))
     document.dispatchEvent(new Event('visibilitychange'))
-    await vi.waitFor(() => expect(scorePosts()).toBe(2))
+    await until(() => expect(scorePosts()).toBe(2))
   })
 
   it('a refused hand-over is not retried on every visit', async () => {
@@ -330,12 +332,12 @@ describe('cross-device sync', () => {
     posted.length = 0
     render(<App />)
     await screen.findByRole('button', { name: 'Daily done · 0' })
-    await vi.waitFor(() => expect(scorePosts()).toBe(1))
+    await until(() => expect(scorePosts()).toBe(1))
     // The tab comes back, twice: /me is asked again, the score is not.
     for (let i = 0; i < 2; i++) {
       const before = posted.filter((p) => p.path === '/me').length
       document.dispatchEvent(new Event('visibilitychange'))
-      await vi.waitFor(() =>
+      await until(() =>
         expect(posted.filter((p) => p.path === '/me').length).toBe(before + 1),
       )
       await new Promise((r) => setTimeout(r, 20))
@@ -382,9 +384,7 @@ describe('cross-device sync', () => {
     me = { name: 'Al', username: 'al' }
     render(<App />)
     await screen.findByRole('heading', { name: 'NFL' })
-    await vi.waitFor(() =>
-      expect(posted.some((p) => p.path === '/me')).toBe(true),
-    )
+    await until(() => expect(posted.some((p) => p.path === '/me')).toBe(true))
     expect(screen.getAllByRole('button', { name: 'Play daily' })).toHaveLength(
       3,
     )
