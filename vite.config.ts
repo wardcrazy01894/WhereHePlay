@@ -48,13 +48,16 @@ export default defineConfig({
   test: {
     // Don't collect tests from isolated subagent/reviewer worktrees.
     exclude: [...configDefaults.exclude, '**/.claude/worktrees/**'],
-    // Two minutes a test, not the default five seconds. A limit is here to
+    // Thirty seconds a test, not the default five. A limit is here to
     // stop a test that has hung, never to judge one that is slow: the
     // year-long draw checks in src/lib/dataset.test.ts take about a second
     // here and took more than five on a deploy runner (2026-12-22), failing
     // a tree that had just passed its pull request.
-    testTimeout: 120_000,
-    hookTimeout: 120_000,
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
+    // One more go for a test that hit the limit, and only for that: a real
+    // failure is never retried, so retrying cannot hide a wrong answer.
+    retry: { count: 1, condition: /timed out in \d+ms/ },
     // The same rule for Testing Library's one-second waits.
     setupFiles: ['src/test/setup.ts'],
   },
