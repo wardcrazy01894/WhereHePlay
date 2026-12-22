@@ -6,7 +6,7 @@
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
-  "description": "WhereHePlay — a daily 'where did he play in college?' trivia game for NFL and NBA players.",
+  "description": "WhereHePlay \u2014 a daily 'where did he play in college?' trivia game for NFL and NBA players.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
