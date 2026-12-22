@@ -7,7 +7,9 @@
  * CI runner than on another. A wait that is going to succeed returns as soon
  * as it does, so a long limit costs nothing on a passing run.
  */
-export const WAIT_MS = 60_000
+// Below the 30 s test limit, so a wait that fails reports what it was
+// waiting for and not a bare timeout.
+export const WAIT_MS = 20_000
 
 // Only the render tests have a DOM; the rest run in Node and never wait.
 if (typeof document !== 'undefined') {
