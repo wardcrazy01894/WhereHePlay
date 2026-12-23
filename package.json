@@ -26,7 +26,8 @@
     "worker:deploy": "wrangler deploy -c worker/wrangler.toml",
     "worker:migrate": "wrangler d1 migrations apply whp-api --remote -c worker/wrangler.toml",
     "worker:migrate:local": "wrangler d1 migrations apply whp-api --local -c worker/wrangler.toml",
-    "fetch-nba-infobox": "node scripts/fetch-nba-infobox.mjs"
+    "fetch-nba-infobox": "node scripts/fetch-nba-infobox.mjs",
+    "og-image": "node scripts/og-image.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -94,6 +94,7 @@ npm run fetch-raw       # download source tables into data/raw/ (gitignored)
 npm run fetch-nba-infobox  # recent NBA players' colleges, from Wikipedia infoboxes
 npm run build-players   # → public/players.json + public/schools.json
 npm run scan-headshots  # flag NFL placeholder photos, then build-players again
+npm run og-image        # re-render the link-preview card, public/og-image.png
 ```
 
 Leaderboard worker, locally: `npm run worker:migrate:local && npm run worker:dev`
