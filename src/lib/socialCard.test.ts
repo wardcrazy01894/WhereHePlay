@@ -5,16 +5,25 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 
 const root = new URL('../../', import.meta.url)
-const html = readFileSync(new URL('index.html', root), 'utf8')
+// Tags inside an HTML comment are not tags: drop comments before looking.
+const html = readFileSync(new URL('index.html', root), 'utf8').replace(
+  /<!--[\s\S]*?-->/g,
+  '',
+)
 const domain = readFileSync(new URL('public/CNAME', root), 'utf8').trim()
 
-/** The content of the one <meta> whose property/name is `key`. */
+/**
+ * The content of the one <meta> for `key`. Open Graph keys must be spelled
+ * `property="og:…"` and X's `name="twitter:…"`: some readers take only that
+ * spelling, so the other one does not count.
+ */
 function meta(key: string): string {
+  const attr = key.startsWith('og:') ? 'property' : 'name'
   const tags = [...html.matchAll(/<meta\b[^>]*>/g)]
     .map((m) => m[0])
-    .filter((t) => new RegExp(`\\b(?:property|name)="${key}"`).test(t))
-  expect(tags, `<meta ${key}> appears exactly once`).toHaveLength(1)
-  const content = /\bcontent="([^"]*)"/.exec(tags[0])
+    .filter((t) => t.includes(` ${attr}="${key}"`))
+  expect(tags, `<meta ${attr}="${key}"> appears exactly once`).toHaveLength(1)
+  const content = /\scontent="([^"]*)"/.exec(tags[0])
   expect(content, `<meta ${key}> has content`).not.toBeNull()
   return content![1]
 }
@@ -57,6 +66,10 @@ describe('social card', () => {
 
   it('lets crawlers fetch the page and the image', () => {
     const robots = readFileSync(new URL('public/robots.txt', root), 'utf8')
-    expect(robots).not.toMatch(/^Disallow:\s*\/\s*$/m)
+    // No Disallow, for any crawler, may cover the page or the image.
+    const blocked = [...robots.matchAll(/^\s*Disallow:\s*(\S+)/gim)]
+      .map((m) => m[1])
+      .filter((path) => path === '/' || '/og-image.png'.startsWith(path))
+    expect(blocked).toEqual([])
   })
 })
