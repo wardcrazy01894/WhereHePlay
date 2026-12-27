@@ -385,6 +385,10 @@ Nothing is stored in the repo; `src/lib/images.ts` builds URLs.
   headshot URL, and for Kellen Winslow II a photo of his father. Found in a
   by-eye review of every headshot (2026-11-11): 25 players. ESPN's headshot
   is used where it has one (15); the other ten legends have no headshot yet.
+  One more since: for Patrick Willis the league serves another player
+  entirely, in a Chargers jersey (2026-12-27) — ESPN's headshot is used.
+  The by-eye review checked that each image was a headshot, not whose it
+  was, so there may be others.
 - **In-uniform photos:** the Wikidata image (P18). The build stores the
   file's storage path on Commons (`<md5 prefix>/<File_name>`, raster files
   only) so the client can request it directly from `upload.wikimedia.org` —
