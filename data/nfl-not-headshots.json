@@ -1,5 +1,5 @@
 {
-  "_comment": "NFL league 'headshots' that show the player but are not headshots: the league serves Hall of Famers an action cut-out, and for one player a photo of his father. Image key (the part of the nflverse URL after /image/) -> who and why. Hand-kept, from the by-eye review of every headshot on 2026-11-11. build-players uses ESPN's headshot for these when it has one (data/nfl-espn-heads.json, via npm run scan-espn-heads) and keeps the league image when it does not. See docs/DATA.md §Photos.",
+  "_comment": "NFL league 'headshots' that show the player but are not headshots: the league serves Hall of Famers an action cut-out, and for one player a photo of his father. Image key (the part of the nflverse URL after /image/) -> who and why. Hand-kept, from the by-eye review of every headshot on 2026-11-11; an image of the wrong person altogether, found later, belongs here too (Patrick Willis, 2026-12-27). build-players uses ESPN's headshot for these when it has one (data/nfl-espn-heads.json, via npm run scan-espn-heads) and keeps the league image when it does not. See docs/DATA.md §Photos.",
   "private/f_auto,q_auto/league/uer4z98pum4pancbyvnw": "Brian Dawkins: action cut-out",
   "private/f_auto,q_auto/league/grv500cwcjiqengfgrw1": "Brian Urlacher: action cut-out",
   "private/f_auto,q_auto/league/nxtpe8xo54kxbkyabih6": "Champ Bailey: action cut-out",
