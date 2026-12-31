@@ -388,9 +388,19 @@ in that board's top 50 that day, or the caller's own (the optional `token`)
 — and 404s for everyone else: walking the ids opens nobody the boards do
 not already list. These are the numbers the boards already show, added up
 by the client (§Modes and storage — Stats).
-Read through the `scores_player` index (migration 0002). A worker that
+Read through the `scores_player` index (migration 0002); "is it in the top
+50?" stops counting at 50. A worker that
 predates the route answers 404 and sends no `id`: the 📊 is simply not
 shown.
+
+**Rows read.** D1 bills rows read against a daily cap the whole account
+shares, so no request may read in proportion to the day's players or the
+size of a table. A board's total and a submit's rank come from
+`score_counts` — how many results stand at each of the 21 possible scores,
+per board and day, kept exact by triggers on `scores` (migration 0004) —
+and every per-player read goes through an index that starts with the
+player. The query plans are pinned by `worker/api-plans.test.mjs`; the
+numbers are in docs/OPERATIONS.md §D1 read budget.
 
 **History** (`/history`): `{token}` → the caller's own kept results (board,
 day, marks; at most 2,500, newest first), for their stats page. Only ever the

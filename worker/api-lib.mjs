@@ -492,6 +492,7 @@ export async function adoptAnonymous(db, deviceToken, accountId, now) {
     )
     .bind(from.id, accountId)
     .run()
+  // Found through streaks_player (migration 0004), not by walking the table.
   const streaks = (id) =>
     db
       .prepare(
@@ -527,13 +528,7 @@ export async function adoptAnonymous(db, deviceToken, accountId, now) {
   // account in the meantime, nothing of it is deleted. (A score posted with
   // the old token in this instant would be lost — acceptable for a game.)
   for (const table of ['scores', 'streaks', 'tokens'])
-    await db
-      .prepare(
-        `DELETE FROM ${table} WHERE player_id = ?1
-           AND player_id IN (SELECT id FROM players WHERE username IS NULL)`,
-      )
-      .bind(from.id)
-      .run()
+    await db.prepare(dropIfAnonymousSql(table)).bind(from.id).run()
   await db
     .prepare(`DELETE FROM players WHERE id = ?1 AND username IS NULL`)
     .bind(from.id)
@@ -541,18 +536,58 @@ export async function adoptAnonymous(db, deviceToken, accountId, now) {
   return true
 }
 
+/**
+ * Delete player ?1's rows of `table` (scores, streaks or tokens) if that
+ * player is still anonymous. The check reads that ONE player row; written as
+ * `player_id IN (SELECT id FROM players WHERE username IS NULL)` it listed
+ * every anonymous player there is — nearly the whole table — three times per
+ * sign-in.
+ */
+export const dropIfAnonymousSql = (table) =>
+  `DELETE FROM ${table} WHERE player_id = ?1
+     AND EXISTS (SELECT 1 FROM players WHERE id = ?1 AND username IS NULL)`
+
+/** Deletes token ?1 if it belongs to an account — one player row read. */
+export const LOGOUT_SQL = `
+  DELETE FROM tokens WHERE token_hash = ?1 AND EXISTS (
+    SELECT 1 FROM players p
+    WHERE p.id = tokens.player_id AND p.username IS NOT NULL)`
+
 /** Sign this device out of an ACCOUNT (anonymous tokens are left alone). */
 export async function logoutToken(db, token) {
   await db
-    .prepare(
-      `DELETE FROM tokens WHERE token_hash = ?1 AND player_id IN (
-         SELECT id FROM players WHERE username IS NOT NULL)`,
-    )
+    .prepare(LOGOUT_SQL)
     .bind(await sha256Hex(token))
     .run()
 }
 
 // ---- Scores + streaks ---------------------------------------------------------
+
+/**
+ * How many results a board has for a day (?1, ?2). Read from `score_counts`
+ * (migration 0004: results per score, kept by triggers) — at most 21 rows,
+ * however many played. Counting the `scores` rows read every one of them on
+ * every leaderboard view (docs/OPERATIONS.md §D1 read budget).
+ */
+export const BOARD_TOTAL_SQL = `
+  SELECT COALESCE(SUM(n), 0) AS total FROM score_counts
+  WHERE board = ?1 AND date = ?2`
+
+/**
+ * The standing of player ?3's stored result on board ?1, day ?2: its score
+ * (`mine`, by primary key), how many results beat it and how many there are
+ * — the last two in ONE pass over that day's `score_counts` (at most 21
+ * rows). It used to count `scores` rows: every better one, then all of them.
+ */
+export const STANDING_SQL = `
+  SELECT
+    (SELECT score FROM scores
+      WHERE board = ?1 AND date = ?2 AND player_id = ?3) AS mine,
+    COALESCE(SUM(n), 0) AS total,
+    COALESCE(SUM(CASE WHEN score > (SELECT score FROM scores
+      WHERE board = ?1 AND date = ?2 AND player_id = ?3)
+      THEN n ELSE 0 END), 0) AS better
+  FROM score_counts WHERE board = ?1 AND date = ?2`
 
 /**
  * Store the player's result for (board, date) — the FIRST one stands — and
@@ -575,16 +610,7 @@ export async function submitAndRank(
        VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
     )
     .bind(board, date, playerId, score, marks, now)
-  const standing = db
-    .prepare(
-      `SELECT
-         (SELECT score FROM scores WHERE board = ?1 AND date = ?2 AND player_id = ?3) AS score,
-         (SELECT COUNT(*) FROM scores WHERE board = ?1 AND date = ?2 AND score >
-            (SELECT score FROM scores WHERE board = ?1 AND date = ?2 AND player_id = ?3)
-         ) AS better,
-         (SELECT COUNT(*) FROM scores WHERE board = ?1 AND date = ?2) AS total`,
-    )
-    .bind(board, date, playerId)
+  const standing = db.prepare(STANDING_SQL).bind(board, date, playerId)
   const keep = db
     .prepare(
       `UPDATE scores SET guesses = ?4 WHERE board = ?1 AND date = ?2
@@ -596,7 +622,7 @@ export async function submitAndRank(
   )
   const row = results.at(-1).results[0]
   return {
-    score: Number(row.score),
+    score: Number(row.mine),
     rank: Number(row.better) + 1,
     total: Number(row.total),
   }
@@ -644,6 +670,21 @@ export async function updateStreak(db, { board, date }, playerId, now) {
   return { current: next.current, best: next.best }
 }
 
+const BOARD_COLS = `p.name AS name, s.score AS score, s.marks AS marks, s.player_id AS pid,
+    s.guesses AS guesses,
+    CASE WHEN st.last_played_date = s.date THEN st.current ELSE 0 END AS streak`
+const BOARD_FROM = `FROM scores s JOIN players p ON p.id = s.player_id
+    LEFT JOIN streaks st ON st.board = s.board AND st.player_id = s.player_id`
+/**
+ * The top ?3 rows of board ?1 on day ?2. Walks `scores_rank` in order and
+ * stops at the limit (only rows tying on score AND finish time are sorted),
+ * with the name and streak of each row looked up by key: about four rows
+ * read per row shown, however many played.
+ */
+export const BOARD_TOP_SQL = `
+  SELECT ${BOARD_COLS} ${BOARD_FROM} WHERE s.board = ?1 AND s.date = ?2
+  ORDER BY s.score DESC, s.created_at ASC, s.player_id ASC LIMIT ?3`
+
 /**
  * The day's board: top TOP_LIMIT by score (earlier finisher first on ties)
  * with display names and each player's current streak (shown only on the
@@ -665,25 +706,11 @@ export async function readBoard(
   playerId = null,
   now = new Date(),
 ) {
-  const cols = `p.name AS name, s.score AS score, s.marks AS marks, s.player_id AS pid,
-    s.guesses AS guesses,
-    CASE WHEN st.last_played_date = s.date THEN st.current ELSE 0 END AS streak`
-  const from = `FROM scores s JOIN players p ON p.id = s.player_id
-    LEFT JOIN streaks st ON st.board = s.board AND st.player_id = s.player_id`
-  const top = db
-    .prepare(
-      `SELECT ${cols} ${from} WHERE s.board = ?1 AND s.date = ?2
-       ORDER BY s.score DESC, s.created_at ASC, s.player_id ASC LIMIT ?3`,
-    )
-    .bind(board, date, TOP_LIMIT)
-  const count = db
-    .prepare(
-      `SELECT COUNT(*) AS total FROM scores WHERE board = ?1 AND date = ?2`,
-    )
-    .bind(board, date)
+  const top = db.prepare(BOARD_TOP_SQL).bind(board, date, TOP_LIMIT)
+  const count = db.prepare(BOARD_TOTAL_SQL).bind(board, date)
   const mine = db
     .prepare(
-      `SELECT ${cols} ${from} WHERE s.board = ?1 AND s.date = ?2 AND s.player_id = ?3`,
+      `SELECT ${BOARD_COLS} ${BOARD_FROM} WHERE s.board = ?1 AND s.date = ?2 AND s.player_id = ?3`,
     )
     .bind(board, date, playerId ?? -1)
   const [topRes, countRes, mineRes] = await db.batch([top, count, mine])
@@ -731,6 +758,36 @@ function storedGuesses(row) {
 }
 
 /**
+ * How many rows readBoard orders ahead of the row with score ?3, finish time
+ * ?4 and player ?5 on board ?1, day ?2 — counted only up to ?6, which is all
+ * "is it in the top ?6?" needs. Three index ranges (a better score; the same
+ * score, finished earlier; the same instant, a lower player id) and a LIMIT,
+ * so it reads at most ?6 rows. As one `score > ?3 OR (score = ?3 AND …)` it
+ * read every row at that score or better — and scores tie in their hundreds
+ * (everyone with a perfect day). `+player_id` keeps the last range on the
+ * rank index: the primary key would walk the day's players below ?5.
+ */
+export const AHEAD_SQL = `
+  SELECT COUNT(*) AS n FROM (
+    SELECT 1 FROM scores WHERE board = ?1 AND date = ?2 AND score > ?3
+    UNION ALL
+    SELECT 1 FROM scores WHERE board = ?1 AND date = ?2 AND score = ?3
+      AND created_at < ?4
+    UNION ALL
+    SELECT 1 FROM scores WHERE board = ?1 AND date = ?2 AND score = ?3
+      AND created_at = ?4 AND +player_id < ?5
+    LIMIT ?6)`
+
+/**
+ * This player's streaks (?1), in board order — through `streaks_player`
+ * (migration 0004). Before it, every /me, /player and sign-in walked the
+ * whole streaks table.
+ */
+export const PLAYER_STREAKS_SQL = `
+  SELECT board, current, best, last_played_date AS last FROM streaks
+  WHERE player_id = ?1 ORDER BY board`
+
+/**
  * A player's stats, for anyone looking at a board they are on: the display
  * name, every streak, and the results still kept (board, day and marks),
  * newest first and at most `limit`. The client counts them (`serverStats` in
@@ -765,21 +822,12 @@ export async function readPlayer(
   if (id !== callerId) {
     // How many rows readBoard orders ahead of this one.
     const ahead = await db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM scores WHERE board = ?1 AND date = ?2 AND (
-           score > ?3 OR (score = ?3 AND (created_at < ?4 OR
-             (created_at = ?4 AND player_id < ?5))))`,
-      )
-      .bind(board, date, listed.score, listed.at, id)
+      .prepare(AHEAD_SQL)
+      .bind(board, date, listed.score, listed.at, id, top)
       .first()
     if (Number(ahead.n) >= top) return null
   }
-  const streaks = db
-    .prepare(
-      `SELECT board, current, best, last_played_date AS last FROM streaks
-       WHERE player_id = ?1 ORDER BY board`,
-    )
-    .bind(id)
+  const streaks = db.prepare(PLAYER_STREAKS_SQL).bind(id)
   const scores = db
     .prepare(
       `SELECT board, date, marks FROM scores WHERE player_id = ?1
@@ -832,12 +880,7 @@ export async function readHistory(db, playerId, limit = PLAYER_SCORES_LIMIT) {
 export async function readProgress(db, playerId, now) {
   if (playerId == null) return { streaks: [], scores: [] }
   const since = [...validDateKeys(now)].sort()[0]
-  const streaks = db
-    .prepare(
-      `SELECT board, current, best, last_played_date AS last FROM streaks
-       WHERE player_id = ?1 ORDER BY board`,
-    )
-    .bind(playerId)
+  const streaks = db.prepare(PLAYER_STREAKS_SQL).bind(playerId)
   const scores = db
     .prepare(
       `SELECT board, date, score, marks FROM scores
@@ -861,13 +904,32 @@ export async function readProgress(db, playerId, now) {
   }
 }
 
+/**
+ * Deletes every result older than ?1. Names the boards so each one's old
+ * days are reached through an index that starts (board, date): only the rows
+ * deleted are read. A bare `date < ?1` has no index to use and read the
+ * whole table once a day. (A result can only be stored for a board in BOARDS
+ * — validateScore — so none is out of reach.)
+ */
+export const PRUNE_SCORES_SQL = `DELETE FROM scores WHERE board IN (${[
+  ...BOARDS,
+]
+  .map((b) => `'${b}'`)
+  .join(', ')}) AND date < ?1`
+
 export async function pruneOldScores(db, cutoff) {
-  const res = await db
-    .prepare(`DELETE FROM scores WHERE date < ?1`)
-    .bind(cutoff)
-    .run()
+  const res = await db.prepare(PRUNE_SCORES_SQL).bind(cutoff).run()
   return res?.meta?.changes ?? 0
 }
+
+/**
+ * Which players the orphan prune removes (?1: created before). Both "has no
+ * score" and "has no streak" are keyed lookups (scores_player,
+ * streaks_player); it still visits every anonymous player once a day.
+ */
+export const ORPHAN_PLAYERS_WHERE = `username IS NULL AND created_at < ?1
+    AND id NOT IN (SELECT player_id FROM scores)
+    AND id NOT IN (SELECT player_id FROM streaks)`
 
 /** How long an anonymous player who never finished a daily is kept. */
 export const ORPHAN_DAYS = 30
@@ -879,19 +941,13 @@ export const ORPHAN_DAYS = 30
  * touched. A pruned device simply gets a new row on its next write.
  */
 export async function pruneOrphanPlayers(db, cutoffMs) {
-  const orphans = `SELECT id FROM players WHERE username IS NULL AND created_at < ?1
-    AND id NOT IN (SELECT player_id FROM scores)
-    AND id NOT IN (SELECT player_id FROM streaks)`
+  const orphans = `SELECT id FROM players WHERE ${ORPHAN_PLAYERS_WHERE}`
   await db
     .prepare(`DELETE FROM tokens WHERE player_id IN (${orphans})`)
     .bind(cutoffMs)
     .run()
   const res = await db
-    .prepare(
-      `DELETE FROM players WHERE username IS NULL AND created_at < ?1
-        AND id NOT IN (SELECT player_id FROM scores)
-        AND id NOT IN (SELECT player_id FROM streaks)`,
-    )
+    .prepare(`DELETE FROM players WHERE ${ORPHAN_PLAYERS_WHERE}`)
     .bind(cutoffMs)
     .run()
   return res?.meta?.changes ?? 0
