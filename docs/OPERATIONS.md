@@ -93,6 +93,25 @@ once: the old worker keeps counting the rows itself, the triggers start
 keeping the counts, and the index alone ends the most expensive read (a
 player's streaks). The migration counts the results already stored.
 
+**After migrating, and before deploying, check it took.** A `score_counts`
+table that exists without its backfill does not make the new worker fail —
+it just reports a total of 0. This must return `3, 1, 0, 0`:
+
+```bash
+npx wrangler d1 execute whp-api --remote -c worker/wrangler.toml --command \
+  "SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name LIKE 'scores_count_%') AS triggers, (SELECT COUNT(*) FROM sqlite_master WHERE name='streaks_player') AS idx, (SELECT COUNT(*) FROM (SELECT board,date,score,COUNT(*) FROM scores GROUP BY 1,2,3 EXCEPT SELECT board,date,score,n FROM score_counts)) AS missing, (SELECT COUNT(*) FROM (SELECT board,date,score,n FROM score_counts EXCEPT SELECT board,date,score,COUNT(*) FROM scores GROUP BY 1,2,3)) AS stale"
+```
+
+If `worker:migrate` fails with `incomplete input [code: 7500]` (D1's remote
+migration path splits statements itself and has mishandled trigger bodies),
+do NOT deploy; the current worker keeps working. Apply the file through the
+import path instead — `npx wrangler d1 execute whp-api --remote -c
+worker/wrangler.toml --file worker/migrations/0004_read_budget.sql` (the
+database can be briefly unavailable while it runs) — then record it, or the
+next `migrations apply` retries the same file and blocks later migrations:
+`INSERT INTO d1_migrations (name) VALUES ('0004_read_budget.sql')`. Run the
+check again before deploying.
+
 A new leaderboard board (e.g. the `-sicko` boards) is a worker code
 change: until `npm run worker:deploy` is run, the deployed worker answers
 `unknown board`, and that daily plays normally but shows "The leaderboard is
@@ -137,7 +156,9 @@ player count and now grows in line with it.
 How: `score_counts` holds how many results stand at each score per board and
 day (a score is one of 21 values), kept exact by triggers on `scores`, so
 "how many played" and "how many beat this" never count rows. Hand edits to
-`scores` (below) are followed by the same triggers. Should the counts ever
+`scores` (below) are followed by the same triggers — except `INSERT OR
+REPLACE` over an existing result, which does not fire the delete trigger and
+leaves the count one too high (the worker never does that). Should the counts ever
 be doubted, this rebuilds them from the rows:
 
 ```bash

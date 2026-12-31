@@ -25,7 +25,9 @@ CREATE TABLE IF NOT EXISTS score_counts (
 
 -- Kept by triggers, so it is exact whoever changes `scores`: a submit, a
 -- sign-in folding an anonymous player into an account, the retention prune,
--- an admin's hand edit. (An ignored INSERT OR IGNORE fires nothing.)
+-- an admin's hand edit. (An ignored INSERT OR IGNORE fires nothing. The one
+-- thing that is not followed is a hand INSERT OR REPLACE over an existing
+-- result, which the worker never does.)
 --
 -- Keep each trigger's two body keywords in upper case, the file's line
 -- endings LF, and those keywords and semicolons out of comments: D1's
