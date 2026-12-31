@@ -83,6 +83,16 @@ ignores, and names on the board stay plain text. Results from before the
 deploy gain their guesses when the device that played them next opens that
 day's results (inside the submission window).
 
+The D1 read budget work (below) needs migration `0004_read_budget.sql` — an
+index on `streaks`, and the `score_counts` table with the triggers that keep
+it — and this one is **not** optional either: the worker's `/board` and
+`/score` read `score_counts`, so **run `npm run worker:migrate` first, then
+`npm run worker:deploy`**. Deploying the code without the table breaks every
+leaderboard and every submit. The other order is safe, and worth doing at
+once: the old worker keeps counting the rows itself, the triggers start
+keeping the counts, and the index alone ends the most expensive read (a
+player's streaks). The migration counts the results already stored.
+
 A new leaderboard board (e.g. the `-sicko` boards) is a worker code
 change: until `npm run worker:deploy` is run, the deployed worker answers
 `unknown board`, and that daily plays normally but shows "The leaderboard is
@@ -95,6 +105,68 @@ unavailable right now." No migration is involved (`board` is free text).
 - There is no cron trigger (the account's free slots are used by other
   projects); old scores are pruned lazily from `/score`.
 - Logs: `npx wrangler tail -c worker/wrangler.toml`.
+
+### D1 read budget
+
+D1 bills **rows read**, and the Workers Free plan allows **5,000,000 a day
+(resets 00:00 UTC) across the whole Cloudflare account** — every game's
+database shares it. Past the cap, D1 queries fail until the reset: here the
+leaderboard, accounts and sync vanish (the game itself still plays), and the
+other games' backends fail with it. A sibling game hit the cap's warning on
+2026-12-30 with ~800 players in a day, so this worker's reads were measured
+and the ones that grew with the data were reshaped (migration 0004):
+
+| Read                                  | When                        | Rows read before                   | Now                 |
+| ------------------------------------- | --------------------------- | ---------------------------------- | ------------------- |
+| a player's streaks                    | `/me` (every page load)     | the whole `streaks` table          | that player's (≤ 9) |
+| a board's total                       | `/board`                    | every result of the day (N)        | ≤ 21                |
+| a submit's rank and total             | `/score`                    | N + every better result            | ≤ 23                |
+| "is this row in the top 50?"          | `/player`                   | every result at that score or over | ≤ 51                |
+| is the device's player anonymous?     | sign-in (×3), sign-out      | every anonymous player / account   | 1                   |
+| the retention prune                   | once a day                  | the whole `scores` table           | 4 per row deleted   |
+| the top 50 with names and streaks     | `/board`                    | about 200                          | unchanged           |
+| "which anonymous players are unused?" | once a day (the lazy prune) | every anonymous player, + streaks  | every anon. player  |
+
+Measured on a local D1 with 1,000 results on a board: `/board` went from
+about 1,200 rows to 210, `/score`'s standing from 1,000–1,450 to 9, `/me`'s
+streaks from 2,000 to 3. A finished game with its board view and page load
+now costs about 300 rows however many people play, where it cost several
+thousand at 1,000 players — the day's total grew with the **square** of the
+player count and now grows in line with it.
+
+How: `score_counts` holds how many results stand at each score per board and
+day (a score is one of 21 values), kept exact by triggers on `scores`, so
+"how many played" and "how many beat this" never count rows. Hand edits to
+`scores` (below) are followed by the same triggers. Should the counts ever
+be doubted, this rebuilds them from the rows:
+
+```bash
+npx wrangler d1 execute whp-api --remote -c worker/wrangler.toml --command \
+  "DELETE FROM score_counts; INSERT INTO score_counts (board, date, score, n) SELECT board, date, score, COUNT(*) FROM scores GROUP BY board, date, score"
+```
+
+`worker/api-plans.test.mjs` pins the query plans, so a change that makes a
+request walk a day or a table again fails CI. A new trigger must keep
+`BEGIN`/`END` in upper case and LF line endings — D1's remote migration
+splitter breaks it otherwise (also pinned there).
+
+What is left: a board view reads about 210 rows (four per row shown), so
+5M rows is roughly 15,000–20,000 finished games a day across the account
+with nothing else running; the next step would be a stored snapshot of each
+board (as CampusPinShowdown has) or the Workers Paid plan ($5/month, 25
+billion rows read a month). The once-a-day orphan prune still visits every
+anonymous player.
+
+To see what is spending the budget:
+
+```bash
+npx wrangler d1 insights whp-api --timePeriod 1d --sort-type sum \
+  --sort-by reads --limit 12 --json -c worker/wrangler.toml
+```
+
+Look at `totalRowsRead` and `avgRowsRead` per query. A query whose average
+grows with the day's player count, or with the age of the database, is the
+one to fix.
 
 ### Bug reports (the `GH_TOKEN` secret)
 

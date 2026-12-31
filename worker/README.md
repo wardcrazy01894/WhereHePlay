@@ -4,15 +4,16 @@ Leaderboard, display names and optional accounts. Design and trust model:
 [docs/PLAN.md §API](../docs/PLAN.md). Deploy and admin:
 [docs/OPERATIONS.md §API worker](../docs/OPERATIONS.md).
 
-| File            | What                                                                                                            |
-| --------------- | --------------------------------------------------------------------------------------------------------------- |
-| `api.mjs`       | Entry: routing, rate limits, origin check. Exports only `default`.                                              |
-| `api-lib.mjs`   | Validation, crypto, all SQL. Unit-tested.                                                                       |
-| `bug-lib.mjs`   | Bug report → GitHub issue: defanging, caps, the GitHub call.                                                    |
-| `api.test.mjs`  | Tests against real SQLite (`node:sqlite`) with the real migrations.                                             |
-| `bug.test.mjs`  | Tests for `/bug` (GitHub is stubbed).                                                                           |
-| `migrations/`   | D1 schema. Numbered; never edit one that has been applied remotely.                                             |
-| `wrangler.toml` | Bindings: `DB`, `RATE_LIMITER`, `LOGIN_LIMITER`, `BUG_LIMITER`, `ALLOWED_ORIGIN`, `GH_REPO`; secret `GH_TOKEN`. |
+| File                 | What                                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `api.mjs`            | Entry: routing, rate limits, origin check. Exports only `default`.                                              |
+| `api-lib.mjs`        | Validation, crypto, all SQL. Unit-tested.                                                                       |
+| `bug-lib.mjs`        | Bug report → GitHub issue: defanging, caps, the GitHub call.                                                    |
+| `api.test.mjs`       | Tests against real SQLite (`node:sqlite`) with the real migrations.                                             |
+| `bug.test.mjs`       | Tests for `/bug` (GitHub is stubbed).                                                                           |
+| `api-plans.test.mjs` | Pins the query plans (D1 bills rows read) and the `score_counts` triggers.                                      |
+| `migrations/`        | D1 schema. Numbered; never edit one that has been applied remotely.                                             |
+| `wrangler.toml`      | Bindings: `DB`, `RATE_LIMITER`, `LOGIN_LIMITER`, `BUG_LIMITER`, `ALLOWED_ORIGIN`, `GH_REPO`; secret `GH_TOKEN`. |
 
 Local:
 
@@ -54,6 +55,12 @@ guess, `null` for a hint taken. Kept beside the result when well-formed
 `0003_guesses.sql`. `/board` puts them on each row only for a caller with a
 result on that board that day, or for anyone once the day is over everywhere;
 otherwise it answers `locked: true` and no row has any.
+
+`rank` and `total` (and `/board`'s `total`) are read from `score_counts` —
+results per score, per board and day, kept by triggers on `scores`
+(migration `0004_read_budget.sql`, which the worker needs: migrate before
+deploying). D1 bills rows read, so no route counts or walks a day's rows:
+[docs/OPERATIONS.md §D1 read budget](../docs/OPERATIONS.md).
 
 `pass` is the client-derived key (64 hex chars), never the password.
 
